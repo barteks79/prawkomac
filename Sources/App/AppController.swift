@@ -1,0 +1,374 @@
+import AppKit
+import Core
+import IOKit.pwr_mgt
+import os
+import UserNotifications
+
+@MainActor
+final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
+    /// Co otworzyć po kliknięciu powiadomienia.
+    private enum Target: String { case login, booking, cases }
+
+    private struct Booked {
+        let id: String
+        let previousDate: String
+        let watchUntil: Date
+    }
+
+    private static let stateKey = "state"
+    private static let log = Logger(subsystem: "local.szybkie-prawko-macos", category: "monitor")
+
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let centers: [Center]
+    private let monitor: Monitor
+    private var timer: DispatchSourceTimer?
+    private var awake: IOPMAssertionID?
+    private var nextCheck: Date?
+    private var lastCheck: Date?
+    private var status = "Jeszcze nie sprawdzano"
+    private var checking = false
+    private var urgent = false
+    private var loggedInAt: Date?
+    private var booked: Booked?
+    private var login: LoginWindow?
+    private var booking: BookingWindow?
+    private var settings: SettingsWindow?
+
+    override init() {
+        let transport = AppController.transport()
+        let resource = Bundle.main.url(forResource: "centers", withExtension: "json")
+        centers = resource.flatMap { try? JSONDecoder().decode([Center].self, from: Data(contentsOf: $0)) } ?? []
+        let saved = UserDefaults.standard.data(forKey: AppController.stateKey)
+            .flatMap { try? JSONDecoder().decode(SavedState.self, from: $0) }
+        monitor = Monitor(state: saved ?? SavedState(), centers: centers, session: Session(transport: transport), transport: transport) {
+            UserDefaults.standard.set(try? JSONEncoder().encode($0), forKey: AppController.stateKey)
+        }
+        super.init()
+    }
+
+    /// Bez pamięci podręcznej, wspólnych ciasteczek i przekierowań: ciasteczka sesji idą tylko tam, gdzie je wysłaliśmy.
+    private static func transport() -> Session.Transport {
+        final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
+            func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                            newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+                completionHandler(nil)
+            }
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.waitsForConnectivity = true
+        configuration.timeoutIntervalForResource = 60
+        let session = URLSession(configuration: configuration, delegate: RefuseRedirects(), delegateQueue: nil)
+        return { request in
+            guard let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse else { return nil }
+            return (data, http)
+        }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.delegate = self
+        statusItem.menu = menu
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        monitor.onUrgentHit = { [weak self] hit in self?.found(hit) }
+        refreshIcon()
+        if !monitor.state.paused { openLogin() }
+    }
+
+    /// Ikona bywa schowana pod wcięciem ekranu, więc ponowne otwarcie aplikacji pokazuje ustawienia.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { openSettings() }
+        return false
+    }
+
+    // MARK: Sprawdzanie
+
+    /// Między sprawdzeniami nie działa nic poza tym jednym zegarem. Po uśpieniu Maca odpala zaraz po wybudzeniu.
+    private func schedule(at date: Date?) {
+        timer?.cancel()
+        timer = nil
+        nextCheck = monitor.session.isLoggedIn ? date : nil
+        let active = date != nil && !monitor.state.paused && monitor.session.isLoggedIn
+        keepAwake(active && monitor.state.config?.keepAwake == true)
+        guard active, let date else { return }
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        // Zapas 30 s pozwala systemowi połączyć wybudzenie procesora z innymi zadaniami.
+        timer.schedule(wallDeadline: .now() + max(0, date.timeIntervalSinceNow), leeway: .seconds(30))
+        timer.setEventHandler { [weak self] in Task { @MainActor in await self?.check() } }
+        timer.activate()
+        self.timer = timer
+    }
+
+    /// Ten rodzaj blokady macOS uwzględnia tylko na zasilaczu; na baterii Mac zasypia jak zwykle. Ekran może zgasnąć.
+    private func keepAwake(_ on: Bool) {
+        if on, awake == nil {
+            var id = IOPMAssertionID(0)
+            let result = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                                     "Szukanie terminów egzaminu" as CFString, &id)
+            if result == kIOReturnSuccess { awake = id }
+        } else if !on, let id = awake {
+            IOPMAssertionRelease(id)
+            awake = nil
+        }
+    }
+
+    private func check() async {
+        guard !checking, !monitor.state.paused, monitor.session.isLoggedIn, let config = monitor.state.config else { return }
+        checking = true
+        defer { checking = false }
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Sprawdzanie terminów")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
+
+        if let booking { monitor.session.adopt(await booking.newCookies()) }
+        let login = loggedInAt
+        let outcome = await monitor.check()
+        // W trakcie zapytania odnowiono sesję, więc wynik dotyczy starej.
+        if loggedInAt != login {
+            Task { await check() }
+            return
+        }
+        await followBooking()
+        await booking?.shareSession()
+
+        AppController.log.notice("Wynik: \(String(describing: outcome), privacy: .public)")
+        lastCheck = Date()
+        urgent = false
+        var next = Date().addingTimeInterval(Double(config.intervalMinutes) * 60)
+        switch outcome {
+        case .found(let better):
+            urgent = better
+            status = better ? "Jest wcześniejszy termin!" : "Są terminy, ale nie wcześniejsze od Twojego"
+        case .none: status = "Brak pasujących terminów"
+        case .offline: status = "Brak połączenia z portalem"
+        case .failed(let reason): status = reason
+        case .limited(let until):
+            status = "Limit zapytań portalu, przerwa do \(Day.clock(until))"
+            next = until
+        case .expired: break
+        }
+        if outcome == .expired || !monitor.session.isLoggedIn { expired() } else { schedule(at: next) }
+        refreshIcon()
+    }
+
+    private func expired() {
+        status = "Zaloguj się, aby szukać terminów"
+        monitor.session.clear()
+        loggedInAt = nil
+        schedule(at: nil)
+        notify("Sesja wygasła", "Zeskanuj kod QR w aplikacji mObywatel, żeby dalej szukać terminów.", opens: .login,
+               phone: monitor.state.config?.loginAlerts == true ? 4 : nil)
+        openLogin()
+    }
+
+    private func found(_ hit: Hit) {
+        NSSound(named: "Sosumi")?.play()
+        // Telefon powiadamia sam Monitor, bo ponawia nieudane wysłanie.
+        notify("Wolny wcześniejszy termin!", hit.summary, opens: .booking)
+        if monitor.state.config?.openBooking == true { Task { await book(hit, automatic: true) } }
+    }
+
+    // MARK: Okna
+
+    private func openLogin() {
+        if let login, !login.isClosed { return login.show() }
+        let window = LoginWindow(session: monitor.session, onLogin: { [weak self] in self?.loggedIn() }, onClose: { [weak self] in
+            if self?.login?.isClosed == true { self?.login = nil }
+        })
+        login = window
+        window.show()
+    }
+
+    private func loggedIn() {
+        loggedInAt = Date()
+        status = "Zalogowano"
+        refreshIcon()
+        if monitor.state.config == nil { openSettings() } else { Task { await check() } }
+    }
+
+    private func openSettings() {
+        if let settings { return settings.show() }
+        let window = SettingsWindow(config: monitor.state.config ?? Config(), centers: centers, onSave: { [weak self] config in
+            guard let self else { return }
+            self.monitor.state.config = config
+            self.monitor.state.hits = []
+            Task { await self.check() }
+        }, onClose: { [weak self] in self?.settings = nil })
+        settings = window
+        window.show()
+        if monitor.session.isLoggedIn {
+            Task { [weak window] in
+                let profiles = await monitor.fetchProfiles()
+                window?.suggest(profiles)
+            }
+        }
+    }
+
+    private func book(_ hit: Hit?, automatic: Bool = false, url: URL = Portal.reservation) async {
+        guard monitor.session.isLoggedIn else { return openLogin() }
+        if let open = booking, !open.isClosed {
+            guard hit != nil, await open.isReplaceable(byUser: !automatic) else { return open.show() }
+            open.window.close()
+        }
+        let autoSelect = monitor.state.config?.autoSelect == true
+        let goal: BookingWindow.Goal = hit == nil ? .browse : automatic && monitor.armConfirm() ? .reserve : autoSelect ? .selectSlot : .openDay
+        let window = BookingWindow(hit: hit, goal: goal, url: url, monitor: monitor, centers: centers.map(\.name),
+                                   onResult: { [weak self] finish in
+            guard let self, let hit else { return }
+            self.finished(finish, hit, goal)
+        }, onClose: { [weak self] in
+            // Zamknięte okno mogło już zostać zastąpione nowym.
+            if self?.booking?.isClosed == true { self?.booking = nil }
+        })
+        booking = window
+        window.show()
+    }
+
+    // MARK: Wynik automatu
+
+    private func finished(_ finish: BookingWindow.Finish, _ hit: Hit, _ goal: BookingWindow.Goal) {
+        let phone = goal == .reserve ? bookingPriority : nil
+        switch finish {
+        case .stuck(let step):
+            AppController.log.notice("Automat stanął: \(step, privacy: .public)")
+            notify("Dokończ rezerwację w oknie", "\(hit.summary). Automat stanął: \(step).", opens: .booking, phone: phone)
+        case .rejected(let message):
+            notify("Portal odrzucił rezerwację", "\(hit.summary). \(message)", opens: .booking, phone: phone)
+        case .cancelled(let reason):
+            notify("Portal od razu anulował rezerwację", "\(hit.summary). \(reason)", opens: .cases, phone: phone)
+        case .unclear(let message):
+            notify("Sprawdź, czy rezerwacja powstała", "\(hit.summary). Portal nie potwierdził wyniku, zajrzyj do „Moje sprawy”. \(message)",
+                   opens: .cases, phone: phone)
+        case .created(let id, let deadline, let assumed):
+            if let id, let previous = monitor.state.config?.currentSlotDate {
+                booked = Booked(id: id, previousDate: previous, watchUntil: deadline.addingTimeInterval(3600))
+            }
+            monitor.state.config?.currentSlotDate = hit.date
+            urgent = false
+            refreshIcon()
+            notify("Zarezerwowano! Opłać do \(Day.clock(deadline))\(assumed ? " (czas przybliżony)" : "")",
+                   "\(hit.summary). Poprzedni egzamin nie został odwołany.", opens: .cases, phone: phone)
+            notify("Rezerwacja przepadnie o \(Day.clock(deadline))", "Jeśli jeszcze nie zapłacono: \(hit.summary).", opens: .cases,
+                   phone: phone, at: deadline.addingTimeInterval(-Payment.reminder))
+        }
+    }
+
+    /// Nieopłacona rezerwacja przepada; wtedy znów liczy się poprzednia data egzaminu.
+    private func followBooking() async {
+        guard let current = booked else { return }
+        if case .cancelled = await monitor.reservationState(current.id) {
+            monitor.state.config?.currentSlotDate = current.previousDate
+            booked = nil
+            notify("Rezerwacja anulowana", "Znów szukam terminów przed \(Day.display(current.previousDate)).", opens: .cases, phone: bookingPriority)
+        } else if Date() > current.watchUntil {
+            booked = nil
+        }
+    }
+
+    // MARK: Powiadomienia
+
+    /// Priorytet powiadomień o rezerwacji; nil, gdy telefon jest wyłączony w ustawieniach.
+    private var bookingPriority: Int? { monitor.state.config?.phoneAlerts == true ? 5 : nil }
+
+    /// `phone` to priorytet w ntfy; nil oznacza tylko powiadomienie na Macu.
+    private func notify(_ title: String, _ text: String, opens target: Target, phone: Int? = nil, at date: Date? = nil) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = text
+        content.sound = .default
+        content.userInfo = ["target": target.rawValue]
+        let delay = date?.timeIntervalSinceNow ?? 0
+        let trigger = delay > 0 ? UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false) : nil
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger),
+                                               withCompletionHandler: nil)
+        if let phone {
+            let links: [Target: URL] = [.booking: Portal.reservation, .cases: Portal.cases]
+            Task { await monitor.push(title, text, priority: phone, click: links[target], at: delay > 0 ? date : nil) }
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let target = (response.notification.request.content.userInfo["target"] as? String).flatMap(Target.init)
+        Task { @MainActor in
+            switch target {
+            case .booking: await book(urgent ? monitor.state.hits.first : nil)
+            case .cases: await book(nil, url: Portal.cases)
+            case .login, nil: openLogin()
+            }
+        }
+        completionHandler()
+    }
+
+    // MARK: Pasek menu
+
+    private func refreshIcon() {
+        let state = monitor.state
+        let symbol = state.paused ? "pause.circle" : monitor.session.isLoggedIn ? "car.fill" : "person.crop.circle.badge.exclamationmark"
+        let highlight = urgent && !state.paused && monitor.session.isLoggedIn
+        statusItem.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Szybkie Prawko macOS: \(status)")
+        statusItem.button?.contentTintColor = highlight ? .systemRed : nil
+        statusItem.button?.imagePosition = .imageLeading
+        statusItem.button?.title = highlight ? state.hits.first.map { " " + Day.display($0.date) } ?? "" : ""
+    }
+
+    /// Menu powstaje dopiero przy otwarciu, więc nic nie trzeba w nim odświeżać w tle.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        func note(_ text: String) -> NSMenuItem {
+            let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            return item
+        }
+        let state = monitor.state, loggedIn = monitor.session.isLoggedIn
+        menu.removeAllItems()
+        menu.addItem(note(state.paused ? "Wstrzymano" : checking ? "Sprawdzam…" : status))
+        if let lastCheck {
+            let next = state.paused ? nil : nextCheck
+            menu.addItem(note("Sprawdzono \(Day.clock(lastCheck))" + (next.map { ", następne \(Day.clock($0))" } ?? "")))
+        }
+        if let loggedInAt { menu.addItem(note("Sesja do ok. \(Day.clock(loggedInAt.addingTimeInterval(3600)))")) }
+        if let current = state.config?.currentSlotDate { menu.addItem(note("Twój egzamin: \(Day.display(current))")) }
+
+        if !state.hits.isEmpty { menu.addItem(.separator()) }
+        for hit in state.hits.prefix(8) {
+            menu.addItem(ActionItem((monitor.beatsCurrentSlot(hit) ? "★ " : "") + hit.summary) { [weak self] in
+                Task { await self?.book(hit) }
+            })
+        }
+        if !state.history.isEmpty {
+            let history = NSMenu()
+            for sighting in state.history.reversed() {
+                history.addItem(note("\(Day.display(Day.string(sighting.seen))) \(Day.clock(sighting.seen)): \(sighting.hit?.summary ?? "brak terminów")"))
+            }
+            let item = NSMenuItem(title: "Historia zmian", action: nil, keyEquivalent: "")
+            item.submenu = history
+            menu.addItem(item)
+        }
+
+        menu.addItem(.separator())
+        menu.addItem(ActionItem("Sprawdź teraz", key: "r", enabled: loggedIn && !state.paused && !checking && state.config != nil) { [weak self] in
+            Task { await self?.check() }
+        })
+        menu.addItem(ActionItem(loggedIn ? "Odnów sesję (mObywatel)…" : "Zaloguj się (mObywatel)…") { [weak self] in self?.openLogin() })
+        menu.addItem(ActionItem("Otwórz rezerwację…", enabled: loggedIn) { [weak self] in Task { await self?.book(nil) } })
+        menu.addItem(ActionItem(state.paused ? "Wznów" : "Wstrzymaj") { [weak self] in self?.togglePause() })
+        menu.addItem(ActionItem("Ustawienia…", key: ",") { [weak self] in self?.openSettings() })
+        menu.addItem(.separator())
+        menu.addItem(ActionItem("Zakończ", key: "q") { NSApp.terminate(nil) })
+    }
+
+    private func togglePause() {
+        monitor.state.paused.toggle()
+        schedule(at: monitor.state.paused ? nextCheck : max(nextCheck ?? Date(), Date()))
+        refreshIcon()
+    }
+}

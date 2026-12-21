@@ -1,0 +1,83 @@
+# Szybkie Prawko macOS
+
+Aplikacja z paska menu, która pilnuje wcześniejszych terminów egzaminu na prawo jazdy w info-kierowca.pl.
+Gdy pojawi się termin przed Twoim obecnym egzaminem, powiadamia na Macu i telefonie i otwiera formularz
+rezerwacji na właściwym dniu.
+
+To napisana od nowa w Swifcie wersja projektu
+[info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-notifier) (MIT, Filip Nowakowicz).
+Nie jest to oficjalna aplikacja portalu.
+
+> **Stan:** logika jest przetestowana, a klikanie w formularzu sprawdzone na jego makiecie. Aplikacja nie była jeszcze
+> skompilowana ani uruchomiona na Macu, nie sprawdzano też prawdziwego logowania i rezerwacji.
+
+## Instalacja
+
+Potrzebny jest macOS 13 lub nowszy.
+
+**Na Macu.** Skopiuj ten folder i w Terminalu, będąc w nim, wpisz:
+
+```bash
+xcode-select --install
+bash build.sh
+mv "build/Szybkie Prawko macOS.app" /Applications/
+open "/Applications/Szybkie Prawko macOS.app"
+```
+
+Pierwsze polecenie instaluje darmowe narzędzia Apple. Jeśli już je masz, wypisze błąd, który można zignorować.
+Pełny Xcode nie jest potrzebny.
+
+**Bez Maca pod ręką.** Po umieszczeniu projektu w repozytorium na GitHubie akcja „build” zbuduje aplikację sama. Gotowy plik
+jest na stronie przebiegu, w sekcji Artifacts. Aplikacja nie ma płatnego podpisu Apple, więc po pobraniu macOS
+zablokuje pierwsze uruchomienie. Odblokujesz ją w Ustawienia systemowe → Prywatność i ochrona → Otwórz mimo to.
+
+## Pierwsze uruchomienie
+
+1. W oknie z kodem QR zeskanuj go aplikacją mObywatel. Aplikacja sama przechodzi do tego ekranu.
+2. W ustawieniach sprawdź numer PKK, wybierz ośrodki i podaj datę obecnego egzaminu.
+   Jeśli nie masz jeszcze egzaminu, podaj datę, przed którą chcesz zdawać.
+3. Powiadomienia na telefon: zainstaluj aplikację [ntfy](https://ntfy.sh) i zasubskrybuj temat z ustawień.
+   Nie chcesz ich? Odznacz w ustawieniach oba pola „Powiadom telefon”, a do ntfy nic nie zostanie wysłane.
+
+Dalej wszystko jest pod ikoną samochodu na pasku menu.
+
+## Co warto wiedzieć
+
+- **Logowanie mniej więcej co godzinę.** Po tym czasie portal kończy sesję, a mObywatel wymaga zeskanowania kodu.
+  Aplikacja pokaże wtedy okno logowania i wyśle powiadomienie. Do zalogowania niczego nie sprawdza.
+- **Uśpiony Mac nie sprawdza terminów.** Sprawdzi zaraz po wybudzeniu. W ustawieniach możesz zabronić usypiania podczas
+  szukania. Działa to tylko na zasilaczu i przy otwartej klapie; ekran może zgasnąć. Gdy sesja wygaśnie, Mac znów
+  może zasnąć.
+- **Limit portalu to około 10 wyszukiwań na godzinę.** Aplikacja sama go pilnuje, dlatego najkrótszy odstęp to 7 minut.
+- **Rezerwowanie bez pytania jest domyślnie wyłączone.** Po włączeniu tworzy prawdziwą rezerwację, którą trzeba szybko
+  opłacić. Poprzedni egzamin nie jest odwoływany.
+- **Prywatność.** Sesja jest tylko w pamięci i znika po zamknięciu aplikacji. Ustawienia, w tym numer PKK, są zapisane
+  na Macu. Do ntfy.sh trafia treść powiadomień (ośrodek, data, godzina), bez numeru PKK. Kto zna temat ntfy, może je
+  czytać, więc go nie udostępniaj.
+
+## Zużycie baterii
+
+Między sprawdzeniami działa jeden zegar, a system może go przesunąć o 30 sekund, żeby połączyć go z innymi zadaniami.
+Sprawdzenie to dwa krótkie zapytania. Przeglądarka (systemowy WebKit) istnieje tylko w otwartym oknie logowania lub
+rezerwacji. Okno logowania zamyka się samo po 6 minutach. Menu powstaje dopiero po kliknięciu.
+
+## Czego tu nie ma
+
+W porównaniu z oryginałem brakuje: Profilu Zaufanego i kodów SMS, Telegrama, Pushovera, panelu w przeglądarce, wysyłania
+kodu QR na telefon oraz pracy na serwerze.
+
+## Gdy coś nie działa
+
+Dziennik z ostatniej godziny:
+
+```bash
+log show --last 1h --predicate 'subsystem == "local.szybkie-prawko-macos"'
+```
+
+Jeśli portal zmieni wygląd i automat przestanie klikać, poprawki robi się w `Resources/page.js`.
+
+| Miejsce | Zawartość |
+| --- | --- |
+| `Sources/Core` | wyszukiwanie, limity, daty, sesja (działa i testuje się też na Linuksie: `swift test`) |
+| `Sources/App` | pasek menu, okna, powiadomienia |
+| `Resources` | lista ośrodków i kroki wykonywane na stronie portalu |
