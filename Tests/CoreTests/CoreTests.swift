@@ -137,14 +137,28 @@ final class MonitorTests: XCTestCase {
         XCTAssertEqual(network.body("MultipleCentersExams")["startDate"] as? String, "2026-08-15")
     }
 
-    func testOwnQuotaStopsTheEleventhSearch() async {
+    /// Portal pozwala na 10 wyszukiwań na godzinę; bez dziesiątego formularz rezerwacji pokazałby pustą listę.
+    func testLeavesTheTenthSearchForTheBookingForm() async {
         let network = FakeNetwork(), monitor = makeMonitor(network, config())
-        for i in 0..<10 { _ = await monitor.check(now: now.addingTimeInterval(Double(i) * 60)) }
+        for i in 0..<9 { _ = await monitor.check(now: now.addingTimeInterval(Double(i) * 60)) }
         let outcome = await monitor.check(now: now.addingTimeInterval(600))
         XCTAssertEqual(outcome, .limited(until: now.addingTimeInterval(3605)))
-        XCTAssertEqual(network.count("Schedules"), 10)
-        let later = await monitor.check(now: now.addingTimeInterval(3606))
+        XCTAssertEqual(network.count("Schedules"), 9)
+        XCTAssertNil(monitor.formWait(now: now.addingTimeInterval(600)))
+        monitor.countSearch(now: now.addingTimeInterval(600))
+        XCTAssertEqual(monitor.formWait(now: now.addingTimeInterval(601)), now.addingTimeInterval(3605))
+        let afterForm = await monitor.check(now: now.addingTimeInterval(3606))
+        XCTAssertEqual(afterForm, .limited(until: now.addingTimeInterval(3665)), "zwolniło się jedno zapytanie i należy do formularza")
+        let later = await monitor.check(now: now.addingTimeInterval(3666))
         XCTAssertEqual(later, .none)
+    }
+
+    func testShortestIntervalNeverHitsTheLimit() async {
+        let network = FakeNetwork(), monitor = makeMonitor(network, config())
+        for i in 0..<30 {
+            let outcome = await monitor.check(now: now.addingTimeInterval(Double(i * Config.intervals[0]) * 60))
+            XCTAssertEqual(outcome, .none, "sprawdzenie \(i)")
+        }
     }
 
     func test429WaitsForTheLaterServerTime() async {
@@ -154,7 +168,7 @@ final class MonitorTests: XCTestCase {
         let outcome = await monitor.check(now: now)
         XCTAssertEqual(outcome, .limited(until: reset.addingTimeInterval(5)))
         _ = await monitor.check(now: now.addingTimeInterval(420))
-        XCTAssertEqual(network.requests.count, 2, "w trakcie blokady nie wysyłamy niczego")
+        XCTAssertEqual(network.count("Schedules"), 1, "w trakcie blokady nie szukamy")
     }
 
     func testLastAllowedSearchBlocksUntilReset() async {
@@ -235,7 +249,18 @@ final class MonitorTests: XCTestCase {
         for _ in 0..<10 { monitor.countSearch(now: now) }
         let outcome = await monitor.check(now: now)
         XCTAssertEqual(outcome, .limited(until: now.addingTimeInterval(3605)))
-        XCTAssertEqual(network.requests.count, 0)
+        XCTAssertEqual(network.count("Schedules"), 0)
+    }
+
+    /// Token portalu żyje 15 minut, a limit wyszukiwań potrafi trwać dłużej.
+    func testSessionIsKeptAliveWhileSearchingIsNotAllowed() async {
+        let network = FakeNetwork(), monitor = makeMonitor(network, config())
+        for _ in 0..<10 { monitor.countSearch(now: now) }
+        _ = await monitor.check(now: now)
+        XCTAssertEqual(network.count("jwt/refresh"), 1)
+        network.refresh.0 = 401
+        let outcome = await monitor.check(now: now)
+        XCTAssertEqual(outcome, .expired)
     }
 
     func testReservationCancelledSecondsAfterCreationIsNoticed() async {

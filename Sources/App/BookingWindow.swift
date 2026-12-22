@@ -115,6 +115,7 @@ final class BookingWindow: WebWindow, WKScriptMessageHandler {
         guard await click(25, "changeBooking", current, hit.exam.portalLabel) == true else {
             return "na liście nie ma dokładnie jednej rezerwacji z dnia \(current) (\(hit.exam.short)), której termin można zmienić"
         }
+        if let limit { return limit }
         guard await click(15, "confirmChange", current, hit.exam.portalLabel) == true else { return "potwierdzenie „Zmień termin rezerwacji”" }
         monitor.countSearch()
         return await until(20, "contains", ["Wybierz datę początkową dla nowego terminu"]) ? nil : "lista wolnych terminów się nie otworzyła"
@@ -128,10 +129,11 @@ final class BookingWindow: WebWindow, WKScriptMessageHandler {
         guard await until(18, "word", hit.center, centers) else { return "wybór ośrodka" }
         guard await until(12, "radio", "documentType", "Pkk") else { return "wybór dokumentu" }
         guard await until(18, "profile", config.profileNumber) else { return "wybór numeru PKK" }
+        if let limit { return limit }
         guard await submitStep1() else { return "przejście do listy terminów" }
         guard await until(20, "examType", hit.exam.rawValue) else { return "wybór rodzaju egzaminu" }
         guard await until(20, "openDate", hit.portalDate), await until(10, "dateOpen", hit.portalDate) else {
-            return "dnia \(hit.portalDate) nie ma już na liście"
+            return "dnia \(hit.portalDate) nie ma na liście: termin zniknął albo portal odmówił wyszukiwania z powodu limitu"
         }
         guard goal != .openDay else { return nil }
 
@@ -145,6 +147,11 @@ final class BookingWindow: WebWindow, WKScriptMessageHandler {
               await click(15, "clickButton", BookingWindow.next) == true else { return "potwierdzenie terminu" }
         let expected = ["Podsumowanie wstępnej rezerwacji", hit.portalDate, hit.time, hit.exam.portalLabel]
         return await until(20, "summary", expected, hit.center, centers) ? nil : "podsumowanie nie zgadza się ze znalezionym terminem"
+    }
+
+    /// Zapytanie ponad limit portal odrzuca i pokazuje pustą listę, więc lepiej zatrzymać się krok wcześniej.
+    private var limit: String? {
+        monitor.formWait().map { "limit wyszukiwań portalu jest wyczerpany, przejdź dalej po \(Day.clock($0))" }
     }
 
     private func submitStep1() async -> Bool {

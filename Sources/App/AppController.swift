@@ -21,6 +21,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     private static let loginRetryDelay: TimeInterval = 5 * 60
     /// Portal w czasie awarii odrzuca też świeżą sesję; bez tej przerwy logowalibyśmy się w kółko, za każdym razem z nowym SMS-em.
     private static let minLoginInterval: TimeInterval = 15 * 60
+    /// Token portalu wygasa 15 minut po ostatnim odnowieniu, a przerwa między wyszukiwaniami bywa dłuższa.
+    private static let keepAliveInterval: TimeInterval = 10 * 60
     private static let log = Logger(subsystem: "local.szybkie-prawko-macos", category: "monitor")
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -97,7 +99,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     private var logsInAlone: Bool { monitor.state.config?.trustedProfile == true }
 
     /// Między sprawdzeniami nie działa nic poza tym jednym zegarem. Po uśpieniu Maca odpala zaraz po wybudzeniu.
-    /// Bez sesji ten sam zegar ponawia automatyczne logowanie.
+    /// Ten sam zegar podtrzymuje sesję w dłuższych przerwach, a bez sesji ponawia automatyczne logowanie.
     private func schedule(at date: Date?) {
         timer?.cancel()
         timer = nil
@@ -105,17 +107,29 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         let active = date != nil && !monitor.state.paused && (monitor.session.isLoggedIn || logsInAlone && failedLogins < AppController.maxFailedLogins)
         keepAwake(active && monitor.state.config?.keepAwake == true)
         guard active, let date else { return }
+        let delay = min(date.timeIntervalSinceNow, monitor.session.isLoggedIn ? AppController.keepAliveInterval : .infinity)
         let timer = DispatchSource.makeTimerSource(queue: .main)
         // Zapas 30 s pozwala systemowi połączyć wybudzenie procesora z innymi zadaniami.
-        timer.schedule(wallDeadline: .now() + max(0, date.timeIntervalSinceNow), leeway: .seconds(30))
-        timer.setEventHandler { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                if self.monitor.session.isLoggedIn { await self.check() } else { self.openLogin(quietly: true) }
-            }
-        }
+        timer.schedule(wallDeadline: .now() + max(0, delay), leeway: .seconds(30))
+        timer.setEventHandler { [weak self] in Task { @MainActor in await self?.tick() } }
         timer.activate()
         self.timer = timer
+    }
+
+    private func tick() async {
+        guard monitor.session.isLoggedIn else { return openLogin(quietly: true) }
+        guard let nextCheck, nextCheck > Date() else { return await check() }
+        guard !checking else { return }
+
+        if let booking { monitor.session.adopt(await booking.newCookies()) }
+        let login = loggedInAt
+        let problem = await monitor.keepAlive()
+        // W trakcie zapytania sesję zakończono albo odnowiono i zegar jest już ustawiony na nowo.
+        guard loggedInAt == login else { return }
+        await booking?.shareSession()
+        if let problem { AppController.log.notice("Podtrzymanie sesji: \(String(describing: problem), privacy: .public)") }
+        if problem == .expired || !monitor.session.isLoggedIn { expired() } else { schedule(at: self.nextCheck) }
+        refreshIcon()
     }
 
     /// Ten rodzaj blokady macOS uwzględnia tylko na zasilaczu; na baterii Mac zasypia jak zwykle. Ekran może zgasnąć.
@@ -368,10 +382,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         let state = monitor.state
         let symbol = state.paused ? "pause.circle" : monitor.session.isLoggedIn ? "car.fill" : "person.crop.circle.badge.exclamationmark"
         let highlight = urgent && !state.paused && monitor.session.isLoggedIn
-        statusItem.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Szybkie Prawko macOS: \(status)")
-        statusItem.button?.contentTintColor = highlight ? .systemRed : nil
+        var image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Szybkie Prawko macOS: \(status)")
+        if highlight {
+            // `contentTintColor` pasek menu rysuje na czarno, dlatego kolor mają sam obraz i tekst.
+            image = image?.withSymbolConfiguration(.init(paletteColors: [.systemRed]))
+            image?.isTemplate = false
+        }
+        statusItem.button?.image = image
         statusItem.button?.imagePosition = .imageLeading
-        statusItem.button?.title = highlight ? state.hits.first.map { " " + Day.display($0.date) } ?? "" : ""
+        let date = highlight ? state.hits.first.map { " " + Day.display($0.date) } ?? "" : ""
+        statusItem.button?.attributedTitle = NSAttributedString(string: date, attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.menuBarFont(ofSize: 0)])
     }
 
     /// Menu powstaje dopiero przy otwarciu, więc nic nie trzeba w nim odświeżać w tle.

@@ -68,7 +68,8 @@ przyciskiem − i dodaj aplikację jeszcze raz), a macOS może też zapytać o z
 - **Uśpiony Mac nie sprawdza terminów.** Sprawdzi zaraz po wybudzeniu. W ustawieniach możesz zabronić usypiania podczas
   szukania. Działa to tylko na zasilaczu i przy otwartej klapie; ekran może zgasnąć. Gdy sesja wygaśnie, Mac znów
   może zasnąć.
-- **Limit portalu to około 10 wyszukiwań na godzinę.** Aplikacja sama go pilnuje, dlatego najkrótszy odstęp to 7 minut.
+- **Limit portalu to około 10 wyszukiwań na godzinę.** Aplikacja sama go pilnuje, dlatego najkrótszy odstęp to 7 minut,
+  a jedno wyszukiwanie zostaje na otwarcie formularza. „Sprawdź teraz” i każdy zapis ustawień też zużywają limit.
 - **Zmiana istniejącej rezerwacji.** Po wybraniu tej opcji w ustawieniach aplikacja znajduje Twoją rezerwację
   po dacie obecnego egzaminu, klika „Zmień termin” i „Zmień termin rezerwacji” i zatrzymuje się na liście wolnych terminów.
   Nowy termin wybierasz i potwierdzasz sam; szukany jest w tytule okna. Potem wpisz nową datę egzaminu w ustawieniach.
@@ -82,8 +83,9 @@ przyciskiem − i dodaj aplikację jeszcze raz), a macOS może też zapytać o z
 ## Zużycie baterii
 
 Między sprawdzeniami działa jeden zegar, a system może go przesunąć o 30 sekund, żeby połączyć go z innymi zadaniami.
-Sprawdzenie to dwa krótkie zapytania. Przeglądarka (systemowy WebKit) istnieje tylko w otwartym oknie logowania lub
-rezerwacji. Okno logowania zamyka się samo po 6 minutach. Menu powstaje dopiero po kliknięciu.
+Sprawdzenie to dwa krótkie zapytania. W przerwach dłuższych niż 10 minut dochodzi jedno, które podtrzymuje sesję.
+Przeglądarka (systemowy WebKit) istnieje tylko w otwartym oknie logowania lub rezerwacji. Okno logowania zamyka się
+samo po 6 minutach. Menu powstaje dopiero po kliknięciu.
 
 ## Czego tu nie ma
 

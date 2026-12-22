@@ -13,15 +13,13 @@ public struct Quota: Codable, Equatable, Sendable {
     private(set) var searches: [Date] = []
     private(set) var blockedUntil: Date?
 
-    /// Chwila, od której znów wolno szukać; nil, gdy wolno od razu.
-    mutating func wait(now: Date) -> Date? {
+    /// Chwila, od której znów wolno szukać; nil, gdy wolno od razu. `reserve` to liczba zapytań, których nie wolno zużyć.
+    mutating func wait(now: Date, reserve: Int = 0) -> Date? {
         if let until = blockedUntil, until > now { return until }
         blockedUntil = nil
         searches.removeAll { $0 <= now.addingTimeInterval(-Quota.window) || $0 > now }
-        if searches.count >= Quota.limit, let oldest = searches.first {
-            blockedUntil = oldest.addingTimeInterval(Quota.window + Quota.margin)
-        }
-        return blockedUntil
+        let excess = searches.count - (Quota.limit - reserve)
+        return excess < 0 ? nil : searches[excess].addingTimeInterval(Quota.window + Quota.margin)
     }
 
     mutating func record(now: Date) { searches.append(now) }

@@ -54,17 +54,22 @@ public final class Monitor {
         self.save = save
     }
 
-    public func check(now: Date = Date()) async -> Outcome {
-        guard let config = state.config else { return .failed("Uzupełnij ustawienia") }
-        if let until = state.quota.wait(now: now) { return .limited(until: until) }
-
-        guard let (_, refresh) = await session.send(Portal.refresh) else { return .offline }
-        switch refresh.statusCode {
-        case 204: break
+    /// Odnawia token sesji; nil oznacza, że się udało.
+    public func keepAlive() async -> Outcome? {
+        guard let (_, response) = await session.send(Portal.refresh) else { return .offline }
+        switch response.statusCode {
+        case 204: return nil
         // Portal odpowiada na wygasłą sesję także kodami 404 i 500.
         case 401, 403, 404, 500: return .expired
-        default: return .failed("Odnowienie sesji: HTTP \(refresh.statusCode)")
+        default: return .failed("Odnowienie sesji: HTTP \(response.statusCode)")
         }
+    }
+
+    public func check(now: Date = Date()) async -> Outcome {
+        guard let config = state.config else { return .failed("Uzupełnij ustawienia") }
+        if let problem = await keepAlive() { return problem }
+        // Ostatnie zapytanie zostaje dla formularza rezerwacji; po jego odrzuceniu portal pokazuje pustą listę terminów.
+        if let until = state.quota.wait(now: now, reserve: 1) { return .limited(until: until) }
 
         guard let request = try? Portal.search(config, allCenters: centers.map(\.id), today: now) else {
             return .failed("Nie udało się przygotować zapytania")
@@ -119,6 +124,9 @@ public final class Monitor {
 
     /// Formularz rezerwacji sam pyta portal o terminy, więc zużywa ten sam limit co my.
     public func countSearch(now: Date = Date()) { state.quota.record(now: now) }
+
+    /// Chwila, od której formularz może pobrać terminy; nil, gdy może od razu.
+    public func formWait(now: Date = Date()) -> Date? { state.quota.wait(now: now) }
 
     /// Blokada na 15 minut zakładana przed próbą: niepewny wynik nie może pociągnąć kolejnej rezerwacji.
     public func armConfirm(now: Date = Date()) -> Bool {
