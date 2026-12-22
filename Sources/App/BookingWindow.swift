@@ -5,7 +5,7 @@ import WebKit
 /// Formularz rezerwacji. Zależnie od ustawień otwiera się na wybranym dniu, zaznacza termin albo sam tworzy rezerwację.
 @MainActor
 final class BookingWindow: WebWindow, WKScriptMessageHandler {
-    enum Goal { case browse, openDay, selectSlot, reserve }
+    enum Goal { case browse, changeDate, openDay, selectSlot, reserve }
 
     enum Finish {
         /// Automat stanął przed utworzeniem rezerwacji.
@@ -44,6 +44,7 @@ final class BookingWindow: WebWindow, WKScriptMessageHandler {
     })();
     """
 
+    let hit: Hit?
     private let monitor: Monitor
     private let onResult: (Finish) -> Void
     private var response: CreateResponse?
@@ -52,9 +53,10 @@ final class BookingWindow: WebWindow, WKScriptMessageHandler {
 
     init(hit: Hit?, goal: Goal, url: URL = Portal.reservation, monitor: Monitor, centers: [String],
          onResult: @escaping (Finish) -> Void, onClose: @escaping () -> Void) {
+        self.hit = hit
         self.monitor = monitor
         self.onResult = onResult
-        super.init(title: hit.map { "Rezerwacja: \($0.summary)" } ?? "info-kierowca.pl", session: monitor.session, onClose: onClose)
+        super.init(title: hit.map { (goal == .changeDate ? "Zmień termin na: " : "Rezerwacja: ") + $0.summary } ?? "info-kierowca.pl", session: monitor.session, onClose: onClose)
         if goal == .reserve {
             web.configuration.userContentController.add(self, name: "created")
             web.configuration.userContentController.addUserScript(
@@ -78,7 +80,7 @@ final class BookingWindow: WebWindow, WKScriptMessageHandler {
     func isReplaceable(byUser: Bool) async -> Bool {
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         guard byUser || !window.isKeyWindow || idle > 120 else { return false }
-        guard !inUse, let path = web.url?.path, ["/reservation", "/login"].contains(path),
+        guard !inUse, let path = web.url?.path, ["/reservation", "/cases", "/login"].contains(path),
               let page = await run("createStatus") else { return false }
         return page["status"] as? String != "step5_reached"
     }
@@ -92,7 +94,7 @@ final class BookingWindow: WebWindow, WKScriptMessageHandler {
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Rezerwacja terminu")
         defer { ProcessInfo.processInfo.endActivity(activity) }
 
-        if let step = await fill(hit, goal, centers) {
+        if let step = goal == .changeDate ? await openChange(hit) : await fill(hit, goal, centers) {
             inUse = false
             if goal == .reserve { monitor.releaseConfirm() }
             return onResult(.stuck(isClosed ? "okno zostało zamknięte" : step))
@@ -104,6 +106,18 @@ final class BookingWindow: WebWindow, WKScriptMessageHandler {
         let result = await reserve(hit)
         if case .created = result {} else { inUse = false }
         onResult(result)
+    }
+
+    /// Otwiera wolne terminy dla istniejącej rezerwacji. Wybór i potwierdzenie nowego należą do użytkownika.
+    private func openChange(_ hit: Hit) async -> String? {
+        guard let config = monitor.state.config else { return "brak ustawień" }
+        let current = Day.portal(config.currentSlotDate)
+        guard await click(25, "changeBooking", current, hit.exam.portalLabel) == true else {
+            return "na liście nie ma dokładnie jednej rezerwacji z dnia \(current) (\(hit.exam.short)), której termin można zmienić"
+        }
+        guard await click(15, "confirmChange", current, hit.exam.portalLabel) == true else { return "potwierdzenie „Zmień termin rezerwacji”" }
+        monitor.countSearch()
+        return await until(20, "contains", ["Wybierz datę początkową dla nowego terminu"]) ? nil : "lista wolnych terminów się nie otworzyła"
     }
 
     /// Wypełnia formularz; zwraca opis kroku, na którym utknął, albo nil po dojściu do celu.

@@ -35,6 +35,9 @@ public enum Day {
         string(calendar.date(byAdding: .month, value: 6, to: today) ?? today)
     }
 
+    /// Format z portalu: 14/08/2026.
+    public static func portal(_ day: String) -> String { day.split(separator: "-").reversed().joined(separator: "/") }
+
     /// „pt., 14 sie 2026”
     public static func display(_ day: String) -> String {
         date(day).map { formatter("EEE, d MMM yyyy", locale: "pl_PL").string(from: $0) } ?? day

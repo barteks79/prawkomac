@@ -29,9 +29,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
     private let phone = checkbox("o wolnym terminie i rezerwacji")
     private let phoneLogin = checkbox("gdy trzeba się zalogować")
     private let topic = NSTextField()
-    private let openBooking = checkbox("otwórz formularz na znalezionym dniu")
-    private let autoSelect = checkbox("zaznacz termin i dojdź do podsumowania")
-    private let autoConfirm = checkbox("utwórz rezerwację bez pytania")
+    private let action = NSPopUpButton()
     private let atLogin = checkbox("uruchamiaj przy starcie Maca")
     private let keepAwake = checkbox("nie usypiaj Maca podczas szukania (tylko na zasilaczu)")
 
@@ -91,6 +89,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
         }
         for minutes in Config.intervals { add("co \(minutes) min", minutes, to: interval) }
 
+        for (tag, title) in ["tylko powiadom", "zmień istniejącą rezerwację: otwórz wolne terminy", "nowa rezerwacja: otwórz formularz na tym dniu",
+                             "nowa rezerwacja: zaznacz termin i dojdź do podsumowania", "nowa rezerwacja: utwórz bez pytania"].enumerated() {
+            add(title, tag, to: action)
+        }
+
         profile.stringValue = config.profileNumber
         profile.delegate = self
         category.selectItem(withTag: config.category)
@@ -109,9 +112,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
         phone.isOn = config.phoneAlerts
         phoneLogin.isOn = config.loginAlerts
         topic.stringValue = config.ntfyTopic
-        openBooking.isOn = config.openBooking
-        autoSelect.isOn = config.autoSelect
-        autoConfirm.isOn = config.autoConfirm
+        action.selectItem(withTag: !config.openBooking ? 0 : config.changeExisting == true ? 1 : config.autoConfirm ? 4 : config.autoSelect ? 3 : 2)
         keepAwake.isOn = config.keepAwake
         atLogin.isOn = SMAppService.mainApp.status == .enabled
     }
@@ -146,9 +147,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
             [label("Powiadom telefon (ntfy):"), phone],
             [label(""), phoneLogin],
             [label("Temat ntfy:"), row(topic, copy)],
-            [label("Po znalezieniu terminu:"), openBooking],
-            [label(""), autoSelect],
-            [label(""), autoConfirm],
+            [label("Po znalezieniu terminu:"), action],
             [label("Program:"), atLogin],
             [label(""), keepAwake],
             [label(""), save],
@@ -191,10 +190,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
         new.loginAlerts = phoneLogin.isOn
         new.keepAwake = keepAwake.isOn
         new.ntfyTopic = topic.stringValue.trimmingCharacters(in: .whitespaces)
-        // Każdy dalszy krok wymaga poprzedniego.
-        new.autoConfirm = autoConfirm.isOn
-        new.autoSelect = autoSelect.isOn || new.autoConfirm
-        new.openBooking = openBooking.isOn || new.autoSelect
+        let chosen = action.selectedTag()
+        new.openBooking = chosen > 0
+        new.changeExisting = chosen == 1
+        new.autoSelect = chosen >= 3
+        new.autoConfirm = chosen == 4
 
         if let problem = new.problem() { return complain("Popraw ustawienia", problem) }
         if new.autoConfirm, !config.autoConfirm, !confirmsAutomaticBooking() { return }

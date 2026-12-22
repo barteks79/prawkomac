@@ -2,14 +2,14 @@
 
 Aplikacja z paska menu, która pilnuje wcześniejszych terminów egzaminu na prawo jazdy w info-kierowca.pl.
 Gdy pojawi się termin przed Twoim obecnym egzaminem, powiadamia na Macu i telefonie i otwiera formularz
-rezerwacji na właściwym dniu.
+nowej rezerwacji na właściwym dniu albo zmianę terminu istniejącej.
 
 To napisana od nowa w Swifcie wersja projektu
 [info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-notifier) (MIT, Filip Nowakowicz).
 Nie jest to oficjalna aplikacja portalu.
 
-> **Stan:** logika jest przetestowana, a klikanie w formularzu sprawdzone na jego makiecie. Aplikacja nie była jeszcze
-> skompilowana ani uruchomiona na Macu, nie sprawdzano też prawdziwego logowania i rezerwacji.
+> **Stan:** na Macu działają kompilacja, logowanie przez mObywatel i wyszukiwanie terminów. Klikanie w formularzu nowej
+> rezerwacji sprawdzono tylko na jego makiecie.
 
 ## Instalacja
 
@@ -49,6 +49,9 @@ Dalej wszystko jest pod ikoną samochodu na pasku menu.
   szukania. Działa to tylko na zasilaczu i przy otwartej klapie; ekran może zgasnąć. Gdy sesja wygaśnie, Mac znów
   może zasnąć.
 - **Limit portalu to około 10 wyszukiwań na godzinę.** Aplikacja sama go pilnuje, dlatego najkrótszy odstęp to 7 minut.
+- **Zmiana istniejącej rezerwacji.** Po wybraniu tej opcji w ustawieniach aplikacja znajduje Twoją rezerwację
+  po dacie obecnego egzaminu, klika „Zmień termin” i „Zmień termin rezerwacji” i zatrzymuje się na liście wolnych terminów.
+  Nowy termin wybierasz i potwierdzasz sam; szukany jest w tytule okna. Potem wpisz nową datę egzaminu w ustawieniach.
 - **Rezerwowanie bez pytania jest domyślnie wyłączone.** Po włączeniu tworzy prawdziwą rezerwację, którą trzeba szybko
   opłacić. Poprzedni egzamin nie jest odwoływany.
 - **Prywatność.** Sesja jest tylko w pamięci i znika po zamknięciu aplikacji. Ustawienia, w tym numer PKK, są zapisane

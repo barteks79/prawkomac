@@ -507,6 +507,36 @@ clickButton: function(text) {
   result.clicked = true;
   return result;
 },
+// Otwiera zmianę terminu dokładnie tej rezerwacji. Na liście są też anulowane i inne egzaminy, więc gdy nie pasuje
+// dokładnie jedna, nic nie klikamy.
+changeBooking: function(dateStr, examLabel) {
+  const buttons = Array.from(document.querySelectorAll('button')).filter(button => {
+    const label = button.querySelector('.mdc-button__label');
+    if (!label || __ikw_text(label) !== 'Zmień termin' || !__ikw_isVisible(button)) return false;
+    if (button.disabled || button.getAttribute('aria-disabled') === 'true') return false;
+    let card = button;
+    while (card && !__ikw_text(card).includes('Termin egzaminu:')) card = card.parentElement;
+    if (!card) return false;
+    const text = __ikw_text(card);
+    return text.split('Termin egzaminu:').length === 2 && text.includes('Termin egzaminu: ' + dateStr) &&
+      text.includes(examLabel) && !/anulowan/i.test(text);
+  });
+  if (buttons.length !== 1) return {clicked: false, reason: buttons.length ? 'ambiguous_booking' : 'booking_not_found'};
+  buttons[0].click();
+  return {clicked: true};
+},
+// Tylko przechodzi do listy wolnych terminów; rezerwacja się jeszcze nie zmienia.
+confirmChange: function(dateStr, examLabel) {
+  const dialogs = Array.from(document.querySelectorAll('mat-dialog-container, [role="dialog"]')).filter(el => {
+    const text = __ikw_text(el);
+    return text.includes('Czy na pewno chcesz zmienić datę rezerwacji') && text.includes(examLabel + ' z dnia: ' + dateStr);
+  });
+  const buttons = new Set(dialogs.flatMap(dialog => Array.from(dialog.querySelectorAll('button')))
+    .filter(button => __ikw_text(button) === 'Zmień termin rezerwacji' && __ikw_isVisible(button) && !button.disabled));
+  if (buttons.size !== 1) return {clicked: false, reason: 'change_button_not_found'};
+  [...buttons][0].click();
+  return {clicked: true};
+},
 createReservation: function(text) {
   if (__ikw_confirmMarker('get')) {
     return __ikw_diagnostics(text, '', null, 'already_clicked');

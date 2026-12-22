@@ -104,7 +104,7 @@ public final class Monitor {
         }
         if state.config?.phoneAlerts == true, !fastest.isSameSlot(as: state.pushed) {
             // Nieudane wysłanie ponowi następne sprawdzenie.
-            let sent = await push("Wolny wcześniejszy termin!", fastest.summary, priority: 5, click: Portal.reservation)
+            let sent = await push("Wolny wcześniejszy termin!", fastest.summary, priority: 5, click: state.config?.bookingURL)
             state.pushed = sent ? fastest : nil
         }
         return .found(urgent: true)
@@ -122,7 +122,7 @@ public final class Monitor {
 
     /// Blokada na 15 minut zakładana przed próbą: niepewny wynik nie może pociągnąć kolejnej rezerwacji.
     public func armConfirm(now: Date = Date()) -> Bool {
-        guard let config = state.config, config.openBooking, config.autoSelect, config.autoConfirm else { return false }
+        guard let config = state.config, config.changeExisting != true, config.openBooking, config.autoSelect, config.autoConfirm else { return false }
         if let last = state.confirmAttempt, abs(now.timeIntervalSince(last)) < Monitor.confirmCooldown { return false }
         state.confirmAttempt = now
         return true

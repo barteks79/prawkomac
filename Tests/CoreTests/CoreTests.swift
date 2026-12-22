@@ -213,6 +213,15 @@ final class MonitorTests: XCTestCase {
         XCTAssertTrue(monitor.armConfirm(now: now.addingTimeInterval(902)))
     }
 
+    func testChangingAnExistingBookingNeverCreatesANewOne() async {
+        let network = FakeNetwork()
+        let monitor = makeMonitor(network, config { $0.autoSelect = true; $0.autoConfirm = true; $0.changeExisting = true })
+        XCTAssertFalse(monitor.armConfirm(now: now))
+        network.search.1 = multi(["2026-08-19T08:30:00"])
+        _ = await monitor.check(now: now)
+        XCTAssertEqual(network.body("ntfy.sh")["click"] as? String, "https://info-kierowca.pl/cases")
+    }
+
     func testPaymentReminderIsDelayedByTheServer() async {
         let network = FakeNetwork(), monitor = makeMonitor(network, config())
         await monitor.push("Opłać", "", at: Date(timeIntervalSince1970: 1_800_000_000))

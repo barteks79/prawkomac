@@ -38,8 +38,7 @@ public struct Hit: Codable, Equatable, Sendable {
         return centerID == other.centerID && exam == other.exam && date == other.date && time == other.time
     }
 
-    /// Format z portalu: 14/08/2026.
-    public var portalDate: String { date.split(separator: "-").reversed().joined(separator: "/") }
+    public var portalDate: String { Day.portal(date) }
 
     public var summary: String {
         var text = "\(Day.display(date)), \(time) · \(center) · \(exam.short)"
@@ -70,6 +69,11 @@ public struct Config: Codable, Equatable, Sendable {
     public var autoSelect = false
     public var autoConfirm = false
     public var keepAwake = false
+    /// Zmiana terminu istniejącej rezerwacji zamiast nowej. Opcjonalne, żeby dało się odczytać ustawienia zapisane przez starszą wersję.
+    public var changeExisting: Bool?
+
+    /// Strona otwierana dla znalezionego terminu.
+    public var bookingURL: URL { changeExisting == true ? Portal.cases : Portal.reservation }
 
     public init() {}
 

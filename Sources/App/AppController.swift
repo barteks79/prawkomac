@@ -208,15 +208,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         }
     }
 
-    private func book(_ hit: Hit?, automatic: Bool = false, url: URL = Portal.reservation) async {
+    private func book(_ hit: Hit?, automatic: Bool = false, url: URL? = nil) async {
         guard monitor.session.isLoggedIn else { return openLogin() }
+        let changing = monitor.state.config?.changeExisting == true
         if let open = booking, !open.isClosed {
-            guard hit != nil, await open.isReplaceable(byUser: !automatic) else { return open.show() }
+            // Ponowne otwarcie tego samego terminu niepotrzebnie zużyłoby limit zapytań portalu.
+            let same = hit?.isSameSlot(as: open.hit) == true && open.web.url?.path != "/login"
+            guard hit != nil, !same, await open.isReplaceable(byUser: !automatic) else { return open.show() }
             open.window.close()
         }
         let autoSelect = monitor.state.config?.autoSelect == true
-        let goal: BookingWindow.Goal = hit == nil ? .browse : automatic && monitor.armConfirm() ? .reserve : autoSelect ? .selectSlot : .openDay
-        let window = BookingWindow(hit: hit, goal: goal, url: url, monitor: monitor, centers: centers.map(\.name),
+        let goal: BookingWindow.Goal = hit == nil ? .browse : changing ? .changeDate : automatic && monitor.armConfirm() ? .reserve : autoSelect ? .selectSlot : .openDay
+        let window = BookingWindow(hit: hit, goal: goal, url: url ?? monitor.state.config?.bookingURL ?? Portal.reservation, monitor: monitor, centers: centers.map(\.name),
                                    onResult: { [weak self] finish in
             guard let self, let hit else { return }
             self.finished(finish, hit, goal)
@@ -235,7 +238,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         switch finish {
         case .stuck(let step):
             AppController.log.notice("Automat stanął: \(step, privacy: .public)")
-            notify("Dokończ rezerwację w oknie", "\(hit.summary). Automat stanął: \(step).", opens: .booking, phone: phone)
+            notify(goal == .changeDate ? "Dokończ zmianę terminu w oknie" : "Dokończ rezerwację w oknie", "\(hit.summary). Automat stanął: \(step).", opens: .booking, phone: phone)
         case .rejected(let message):
             notify("Portal odrzucił rezerwację", "\(hit.summary). \(message)", opens: .booking, phone: phone)
         case .cancelled(let reason):
@@ -286,7 +289,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger),
                                                withCompletionHandler: nil)
         if let phone {
-            let links: [Target: URL] = [.booking: Portal.reservation, .cases: Portal.cases]
+            let links: [Target: URL] = [.booking: monitor.state.config?.bookingURL ?? Portal.reservation, .cases: Portal.cases]
             Task { await monitor.push(title, text, priority: phone, click: links[target], at: delay > 0 ? date : nil) }
         }
     }
