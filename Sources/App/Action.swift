@@ -19,9 +19,14 @@ final class ActionItem: NSMenuItem {
 final class ActionButton: NSButton {
     private var run: () -> Void = {}
 
-    convenience init(_ title: String, run: @escaping () -> Void) {
+    convenience init(_ title: String, symbol: String? = nil, run: @escaping () -> Void) {
         self.init(frame: .zero)
         self.title = title
+        if let symbol {
+            image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            imagePosition = .imageLeading
+            imageHugsTitle = true
+        }
         self.run = run
         bezelStyle = .rounded
         target = self

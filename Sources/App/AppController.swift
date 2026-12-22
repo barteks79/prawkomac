@@ -41,6 +41,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     private var login: LoginWindow?
     private var booking: BookingWindow?
     private var settings: SettingsWindow?
+    private var memoryItem = NSMenuItem()
+    private var memoryTimer: Timer?
 
     override init() {
         let transport = AppController.transport()
@@ -78,6 +80,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        menu.font = .menuFont(ofSize: 12)
         menu.delegate = self
         statusItem.menu = menu
         let center = UNUserNotificationCenter.current()
@@ -170,12 +173,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         switch outcome {
         case .found(let better):
             urgent = better
-            status = better ? "Jest wcześniejszy termin!" : "Są terminy, ale nie wcześniejsze od Twojego"
+            status = better ? "Jest wcześniejszy termin!" : "Brak wcześniejszych terminów"
         case .none: status = "Brak pasujących terminów"
         case .offline: status = "Brak połączenia z portalem"
         case .failed(let reason): status = reason
         case .limited(let until):
-            status = "Limit zapytań portalu, przerwa do \(Day.clock(until))"
+            status = "Limit portalu, przerwa do \(Day.clock(until))"
             next = until
         case .expired: break
         }
@@ -184,7 +187,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     }
 
     private func expired() {
-        status = "Zaloguj się, aby szukać terminów"
+        status = "Zaloguj się, by szukać terminów"
         let next = loggedInAt?.addingTimeInterval(AppController.minLoginInterval) ?? Date()
         monitor.session.clear()
         loggedInAt = nil
@@ -227,10 +230,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         if failedLogins < AppController.maxFailedLogins, let login, !login.window.isVisible {
             login.window.close()
             let next = Date().addingTimeInterval(AppController.loginRetryDelay)
-            status = "Logowanie nie wyszło, ponowię o \(Day.clock(next))"
+            status = "Ponowię logowanie o \(Day.clock(next))"
             schedule(at: next)
         } else {
-            if !loggedIn { status = "Zaloguj się, aby szukać terminów" }
+            if !loggedIn { status = "Zaloguj się, by szukać terminów" }
             notify("Automatyczne logowanie nie działa", failure.text + (loggedIn ? "" : " Do zalogowania nie sprawdzam terminów."), opens: .login,
                    phone: monitor.state.config?.loginAlerts == true ? 4 : nil)
             login?.show()
@@ -378,9 +381,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
 
     // MARK: Pasek menu
 
+    private var symbol: String {
+        monitor.state.paused ? "pause.circle" : monitor.session.isLoggedIn ? "car.fill" : "person.crop.circle.badge.exclamationmark"
+    }
+
     private func refreshIcon() {
         let state = monitor.state
-        let symbol = state.paused ? "pause.circle" : monitor.session.isLoggedIn ? "car.fill" : "person.crop.circle.badge.exclamationmark"
         let highlight = urgent && !state.paused && monitor.session.isLoggedIn
         var image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Szybkie Prawko macOS: \(status)")
         if highlight {
@@ -396,50 +402,87 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
 
     /// Menu powstaje dopiero przy otwarciu, więc nic nie trzeba w nim odświeżać w tle.
     func menuNeedsUpdate(_ menu: NSMenu) {
-        func note(_ text: String) -> NSMenuItem {
-            let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
-            item.isEnabled = false
+        func card(_ view: NSView) -> NSMenuItem {
+            let item = NSMenuItem()
+            item.view = view
             return item
         }
         let state = monitor.state, loggedIn = monitor.session.isLoggedIn
         menu.removeAllItems()
         let loggingIn = logsInAlone && login != nil && failedLogins < AppController.maxFailedLogins
-        menu.addItem(note(state.paused ? "Wstrzymano" : checking ? "Sprawdzam…" : loggingIn ? "Loguję się Profilem Zaufanym…" : status))
+        var rows: [(name: String, value: String)] = []
         if let lastCheck {
-            let next = state.paused ? nil : nextCheck
-            menu.addItem(note("Sprawdzono \(Day.clock(lastCheck))" + (next.map { ", następne \(Day.clock($0))" } ?? "")))
+            rows.append(("Sprawdzono", Day.clock(lastCheck)))
+            if !state.paused, let nextCheck { rows.append(("Następne sprawdzenie", Day.clock(nextCheck))) }
         }
-        if let loggedInAt { menu.addItem(note("Sesja do ok. \(Day.clock(loggedInAt.addingTimeInterval(3600)))")) }
-        if let current = state.config?.currentSlotDate { menu.addItem(note("Twój egzamin: \(Day.display(current))")) }
+        if let loggedInAt { rows.append(("Sesja", "do ok. \(Day.clock(loggedInAt.addingTimeInterval(3600)))")) }
+        if let current = state.config?.currentSlotDate { rows.append(("Twój egzamin", Day.display(current))) }
+        menu.addItem(card(MenuCard.status(state.paused ? "Wstrzymano" : checking ? "Sprawdzam…" : loggingIn ? "Loguję się Profilem Zaufanym…" : status,
+                                          symbol: symbol, color: state.paused || !loggedIn ? .systemOrange : urgent ? .systemRed : .systemGreen, rows: rows)))
 
-        if !state.hits.isEmpty { menu.addItem(.separator()) }
-        for hit in state.hits.prefix(8) {
+        for hit in state.hits.prefix(3) {
             menu.addItem(ActionItem((monitor.beatsCurrentSlot(hit) ? "★ " : "") + hit.summary) { [weak self] in
                 Task { await self?.book(hit) }
             })
         }
-        if !state.history.isEmpty {
-            let history = NSMenu()
-            for sighting in state.history.reversed() {
-                history.addItem(note("\(Day.display(Day.string(sighting.seen))) \(Day.clock(sighting.seen)): \(sighting.hit?.summary ?? "brak terminów")"))
-            }
-            let item = NSMenuItem(title: "Historia zmian", action: nil, keyEquivalent: "")
-            item.submenu = history
-            menu.addItem(item)
-        }
+        if !state.hits.isEmpty { menu.addItem(.separator()) }
 
-        menu.addItem(.separator())
-        menu.addItem(ActionItem("Sprawdź teraz", key: "r", enabled: loggedIn && !state.paused && !checking && state.config != nil) { [weak self] in
-            Task { await self?.check() }
-        })
+        let canCheck = loggedIn && !state.paused && !checking && state.config != nil
+        menu.addItem(ActionItem("Sprawdź teraz", enabled: canCheck) { [weak self] in Task { await self?.check() } })
         menu.addItem(ActionItem((loggedIn ? "Odnów sesję" : "Zaloguj się") + (logsInAlone ? " (Profil Zaufany)…" : " (mObywatel)…")) { [weak self] in
             self?.openLogin()
         })
         menu.addItem(ActionItem("Otwórz rezerwację…", enabled: loggedIn) { [weak self] in Task { await self?.book(nil) } })
         menu.addItem(ActionItem(state.paused ? "Wznów" : "Wstrzymaj") { [weak self] in self?.togglePause() })
-        menu.addItem(ActionItem("Ustawienia…", key: ",") { [weak self] in self?.openSettings() })
-        menu.addItem(.separator())
-        menu.addItem(ActionItem("Zakończ", key: "q") { NSApp.terminate(nil) })
+        if !state.history.isEmpty { menu.addItem(ActionItem("Historia zmian…") { [weak self] in self?.showHistory() }) }
+
+        memoryItem = card(MenuCard.memory(AppMemory.read()))
+        menu.addItem(memoryItem)
+        menu.addItem(card(MenuCard.buttons([
+            ActionButton("Ustawienia", symbol: "gearshape") { [weak self, weak menu] in
+                menu?.cancelTracking()
+                self?.openSettings()
+            },
+            ActionButton("Zakończ", symbol: "power") { NSApp.terminate(nil) },
+        ])))
+        // Przyciski w widoku nie obsługują skrótów menu, a widoczny skrót poszerza całe menu, więc trzymają je ukryte pozycje.
+        for item in [
+            ActionItem("Sprawdź teraz", key: "r", enabled: canCheck) { [weak self] in Task { await self?.check() } },
+            ActionItem("Ustawienia…", key: ",") { [weak self] in self?.openSettings() },
+            ActionItem("Zakończ", key: "q") { NSApp.terminate(nil) },
+        ] {
+            item.isHidden = true
+            item.allowsKeyEquivalentWhenHidden = true
+            menu.addItem(item)
+        }
+    }
+
+    /// Osobne menu zamiast podmenu, bo miejsce na jego strzałkę poszerzałoby całe menu.
+    private func showHistory() {
+        let history = NSMenu()
+        history.font = .menuFont(ofSize: 12)
+        for sighting in monitor.state.history.reversed() {
+            let line = "\(Day.display(Day.string(sighting.seen))) \(Day.clock(sighting.seen)): \(sighting.hit?.summary ?? "brak terminów")"
+            history.addItem(withTitle: line, action: nil, keyEquivalent: "")
+        }
+        let menu = statusItem.menu
+        statusItem.menu = history
+        statusItem.button?.performClick(nil)
+        statusItem.menu = menu
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        // Zwykły tryb pętli zdarzeń stoi, gdy menu jest otwarte, stąd `.common`.
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.memoryItem.view = MenuCard.memory(AppMemory.read()) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        memoryTimer = timer
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        memoryTimer?.invalidate()
+        memoryTimer = nil
     }
 
     private func togglePause() {

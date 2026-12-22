@@ -85,7 +85,8 @@ przyciskiem − i dodaj aplikację jeszcze raz), a macOS może też zapytać o z
 Między sprawdzeniami działa jeden zegar, a system może go przesunąć o 30 sekund, żeby połączyć go z innymi zadaniami.
 Sprawdzenie to dwa krótkie zapytania. W przerwach dłuższych niż 10 minut dochodzi jedno, które podtrzymuje sesję.
 Przeglądarka (systemowy WebKit) istnieje tylko w otwartym oknie logowania lub rezerwacji. Okno logowania zamyka się
-samo po 6 minutach. Menu powstaje dopiero po kliknięciu.
+samo po 6 minutach. Menu powstaje dopiero po kliknięciu, a zużycie pamięci na jego dole jest mierzone tylko wtedy,
+gdy menu jest otwarte.
 
 ## Czego tu nie ma
 
