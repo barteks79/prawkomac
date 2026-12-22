@@ -71,6 +71,8 @@ public struct Config: Codable, Equatable, Sendable {
     public var keepAwake = false
     /// Zmiana terminu istniejącej rezerwacji zamiast nowej. Opcjonalne, żeby dało się odczytać ustawienia zapisane przez starszą wersję.
     public var changeExisting: Bool?
+    /// Automatyczne logowanie Profilem Zaufanym zamiast kodu QR. Opcjonalne z tego samego powodu.
+    public var trustedProfile: Bool?
 
     /// Strona otwierana dla znalezionego terminu.
     public var bookingURL: URL { changeExisting == true ? Portal.cases : Portal.reservation }

@@ -8,8 +8,8 @@ To napisana od nowa w Swifcie wersja projektu
 [info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-notifier) (MIT, Filip Nowakowicz).
 Nie jest to oficjalna aplikacja portalu.
 
-> **Stan:** na Macu działają kompilacja, logowanie przez mObywatel i wyszukiwanie terminów. Klikanie w formularzu nowej
-> rezerwacji sprawdzono tylko na jego makiecie.
+> **Stan:** na Macu działają kompilacja, logowanie przez mObywatel, automatyczne logowanie Profilem Zaufanym z kodem SMS
+> i wyszukiwanie terminów. Klikanie w formularzu nowej rezerwacji sprawdzono tylko na jego makiecie.
 
 ## Instalacja
 
@@ -41,10 +41,30 @@ zablokuje pierwsze uruchomienie. Odblokujesz ją w Ustawienia systemowe → Pryw
 
 Dalej wszystko jest pod ikoną samochodu na pasku menu.
 
+## Automatyczne logowanie Profilem Zaufanym
+
+Zamiast skanować kod co godzinę, możesz pozwolić aplikacji logować się samej: wpisuje hasło, odczytuje kod
+z aplikacji Wiadomości i wraca do szukania.
+
+1. Na iPhonie włącz Ustawienia → Aplikacje → Wiadomości → Przekazywanie SMS-ów i zaznacz tego Maca. Kody muszą przychodzić
+   SMS-em, a nie jako powiadomienia w mObywatelu.
+2. W ustawieniach aplikacji wybierz logowanie „Profil Zaufany” i podaj login oraz hasło.
+3. W Ustawienia systemowe → Prywatność i ochrona → Pełny dostęp do dysku włącz „Szybkie Prawko macOS” i uruchom
+   aplikację ponownie.
+
+Okno logowania pojawia się tylko wtedy, gdy automat sobie nie poradzi. Po odrzuceniu hasła lub kodu nie próbuje ponownie,
+żeby nie zablokować konta. Po innych błędach próbuje do 3 razy z rzędu, co 5 minut.
+
+**Zanim włączysz.** Hasło i kody SMS są wtedy na jednym komputerze, więc kto przejmie odblokowanego Maca, może użyć
+Twojego Profilu Zaufanego, także do podpisywania pism. Pełny dostęp do dysku pozwala aplikacji czytać wszystkie Twoje pliki,
+bo macOS nie udostępnia samych SMS-ów. Po każdej nowej wersji aplikacji trzeba go włączyć od nowa (usuń stary wpis
+przyciskiem − i dodaj aplikację jeszcze raz), a macOS może też zapytać o zgodę na użycie hasła z Pęku kluczy.
+
 ## Co warto wiedzieć
 
 - **Logowanie mniej więcej co godzinę.** Po tym czasie portal kończy sesję, a mObywatel wymaga zeskanowania kodu.
   Aplikacja pokaże wtedy okno logowania i wyśle powiadomienie. Do zalogowania niczego nie sprawdza.
+  Z Profilem Zaufanym zaloguje się sama.
 - **Uśpiony Mac nie sprawdza terminów.** Sprawdzi zaraz po wybudzeniu. W ustawieniach możesz zabronić usypiania podczas
   szukania. Działa to tylko na zasilaczu i przy otwartej klapie; ekran może zgasnąć. Gdy sesja wygaśnie, Mac znów
   może zasnąć.
@@ -55,7 +75,8 @@ Dalej wszystko jest pod ikoną samochodu na pasku menu.
 - **Rezerwowanie bez pytania jest domyślnie wyłączone.** Po włączeniu tworzy prawdziwą rezerwację, którą trzeba szybko
   opłacić. Poprzedni egzamin nie jest odwoływany.
 - **Prywatność.** Sesja jest tylko w pamięci i znika po zamknięciu aplikacji. Ustawienia, w tym numer PKK, są zapisane
-  na Macu. Do ntfy.sh trafia treść powiadomień (ośrodek, data, godzina), bez numeru PKK. Kto zna temat ntfy, może je
+  na Macu. Hasło Profilu Zaufanego leży tylko w Pęku kluczy i znika z niego, gdy wrócisz do mObywatela. Kodów SMS
+  aplikacja nie zapisuje. Do ntfy.sh trafia treść powiadomień (ośrodek, data, godzina), bez numeru PKK. Kto zna temat ntfy, może je
   czytać, więc go nie udostępniaj.
 
 ## Zużycie baterii
@@ -66,7 +87,7 @@ rezerwacji. Okno logowania zamyka się samo po 6 minutach. Menu powstaje dopiero
 
 ## Czego tu nie ma
 
-W porównaniu z oryginałem brakuje: Profilu Zaufanego i kodów SMS, Telegrama, Pushovera, panelu w przeglądarce, wysyłania
+W porównaniu z oryginałem brakuje: odczytu kodów SMS z telefonu z Androidem, Telegrama, Pushovera, panelu w przeglądarce, wysyłania
 kodu QR na telefon oraz pracy na serwerze.
 
 ## Gdy coś nie działa
@@ -81,6 +102,6 @@ Jeśli portal zmieni wygląd i automat przestanie klikać, poprawki robi się w 
 
 | Miejsce | Zawartość |
 | --- | --- |
-| `Sources/Core` | wyszukiwanie, limity, daty, sesja (działa i testuje się też na Linuksie: `swift test`) |
+| `Sources/Core` | wyszukiwanie, limity, daty, sesja, kody SMS (działa i testuje się też na Linuksie: `swift test`) |
 | `Sources/App` | pasek menu, okna, powiadomienia |
 | `Resources` | lista ośrodków i kroki wykonywane na stronie portalu |

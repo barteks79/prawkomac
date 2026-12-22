@@ -16,6 +16,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     }
 
     private static let stateKey = "state"
+    /// Kilka nieudanych logowań z rzędu może zablokować Profil Zaufany, więc po trzecim czekamy na człowieka.
+    private static let maxFailedLogins = 3
+    private static let loginRetryDelay: TimeInterval = 5 * 60
+    /// Portal w czasie awarii odrzuca też świeżą sesję; bez tej przerwy logowalibyśmy się w kółko, za każdym razem z nowym SMS-em.
+    private static let minLoginInterval: TimeInterval = 15 * 60
     private static let log = Logger(subsystem: "local.szybkie-prawko-macos", category: "monitor")
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -29,6 +34,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     private var checking = false
     private var urgent = false
     private var loggedInAt: Date?
+    private var failedLogins = 0
     private var booked: Booked?
     private var login: LoginWindow?
     private var booking: BookingWindow?
@@ -77,7 +83,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         monitor.onUrgentHit = { [weak self] hit in self?.found(hit) }
         refreshIcon()
-        if !monitor.state.paused { openLogin() }
+        if !monitor.state.paused { openLogin(quietly: logsInAlone) }
     }
 
     /// Ikona bywa schowana pod wcięciem ekranu, więc ponowne otwarcie aplikacji pokazuje ustawienia.
@@ -88,18 +94,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
 
     // MARK: Sprawdzanie
 
+    private var logsInAlone: Bool { monitor.state.config?.trustedProfile == true }
+
     /// Między sprawdzeniami nie działa nic poza tym jednym zegarem. Po uśpieniu Maca odpala zaraz po wybudzeniu.
+    /// Bez sesji ten sam zegar ponawia automatyczne logowanie.
     private func schedule(at date: Date?) {
         timer?.cancel()
         timer = nil
         nextCheck = monitor.session.isLoggedIn ? date : nil
-        let active = date != nil && !monitor.state.paused && monitor.session.isLoggedIn
+        let active = date != nil && !monitor.state.paused && (monitor.session.isLoggedIn || logsInAlone && failedLogins < AppController.maxFailedLogins)
         keepAwake(active && monitor.state.config?.keepAwake == true)
         guard active, let date else { return }
         let timer = DispatchSource.makeTimerSource(queue: .main)
         // Zapas 30 s pozwala systemowi połączyć wybudzenie procesora z innymi zadaniami.
         timer.schedule(wallDeadline: .now() + max(0, date.timeIntervalSinceNow), leeway: .seconds(30))
-        timer.setEventHandler { [weak self] in Task { @MainActor in await self?.check() } }
+        timer.setEventHandler { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.monitor.session.isLoggedIn { await self.check() } else { self.openLogin(quietly: true) }
+            }
+        }
         timer.activate()
         self.timer = timer
     }
@@ -157,8 +171,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
 
     private func expired() {
         status = "Zaloguj się, aby szukać terminów"
+        let next = loggedInAt?.addingTimeInterval(AppController.minLoginInterval) ?? Date()
         monitor.session.clear()
         loggedInAt = nil
+        if logsInAlone {
+            if next > Date() { status = "Portal odrzucił świeżą sesję, zaloguję się o \(Day.clock(next))" }
+            return schedule(at: next)
+        }
         schedule(at: nil)
         notify("Sesja wygasła", "Zeskanuj kod QR w aplikacji mObywatel, żeby dalej szukać terminów.", opens: .login,
                phone: monitor.state.config?.loginAlerts == true ? 4 : nil)
@@ -174,17 +193,40 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
 
     // MARK: Okna
 
-    private func openLogin() {
-        if let login, !login.isClosed { return login.show() }
-        let window = LoginWindow(session: monitor.session, onLogin: { [weak self] in self?.loggedIn() }, onClose: { [weak self] in
+    /// `quietly` nie pokazuje okna; pojawi się dopiero, gdy automat sobie nie poradzi.
+    private func openLogin(quietly: Bool = false) {
+        if let login, !login.isClosed { return quietly ? () : login.show() }
+        let window = LoginWindow(session: monitor.session, trustedProfile: logsInAlone, onLogin: { [weak self] in self?.loggedIn() },
+                                 onFailure: { [weak self] in self?.loginFailed($0) }, onClose: { [weak self] in
             if self?.login?.isClosed == true { self?.login = nil }
         })
         login = window
-        window.show()
+        if !quietly { window.show() }
+    }
+
+    private func loginFailed(_ failure: LoginWindow.Failure) {
+        AppController.log.notice("Logowanie: \(failure.text, privacy: .public)")
+        let loggedIn = monitor.session.isLoggedIn
+        // Nieudane ręczne odnowienie przy działającej sesji nie może wyłączyć automatu.
+        if !loggedIn { failedLogins = failure.canRetry ? failedLogins + 1 : AppController.maxFailedLogins }
+        // Okna, na które ktoś patrzy, nie zamykamy: może dokańcza logowanie ręcznie.
+        if failedLogins < AppController.maxFailedLogins, let login, !login.window.isVisible {
+            login.window.close()
+            let next = Date().addingTimeInterval(AppController.loginRetryDelay)
+            status = "Logowanie nie wyszło, ponowię o \(Day.clock(next))"
+            schedule(at: next)
+        } else {
+            if !loggedIn { status = "Zaloguj się, aby szukać terminów" }
+            notify("Automatyczne logowanie nie działa", failure.text + (loggedIn ? "" : " Do zalogowania nie sprawdzam terminów."), opens: .login,
+                   phone: monitor.state.config?.loginAlerts == true ? 4 : nil)
+            login?.show()
+        }
+        refreshIcon()
     }
 
     private func loggedIn() {
         loggedInAt = Date()
+        failedLogins = 0
         status = "Zalogowano"
         refreshIcon()
         if monitor.state.config == nil { openSettings() } else { Task { await check() } }
@@ -194,9 +236,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         if let settings { return settings.show() }
         let window = SettingsWindow(config: monitor.state.config ?? Config(), centers: centers, onSave: { [weak self] config in
             guard let self else { return }
+            let automatic = self.logsInAlone || config.trustedProfile == true
+            // Rozpoczęte logowanie używa poprzedniego sposobu lub hasła.
+            if automatic { self.login?.window.close() }
             self.monitor.state.config = config
             self.monitor.state.hits = []
-            Task { await self.check() }
+            self.failedLogins = 0
+            if self.monitor.session.isLoggedIn {
+                Task { await self.check() }
+            } else if automatic, !self.monitor.state.paused {
+                self.openLogin(quietly: self.logsInAlone)
+            }
         }, onClose: { [weak self] in self?.settings = nil })
         settings = window
         window.show()
@@ -333,7 +383,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         }
         let state = monitor.state, loggedIn = monitor.session.isLoggedIn
         menu.removeAllItems()
-        menu.addItem(note(state.paused ? "Wstrzymano" : checking ? "Sprawdzam…" : status))
+        let loggingIn = logsInAlone && login != nil && failedLogins < AppController.maxFailedLogins
+        menu.addItem(note(state.paused ? "Wstrzymano" : checking ? "Sprawdzam…" : loggingIn ? "Loguję się Profilem Zaufanym…" : status))
         if let lastCheck {
             let next = state.paused ? nil : nextCheck
             menu.addItem(note("Sprawdzono \(Day.clock(lastCheck))" + (next.map { ", następne \(Day.clock($0))" } ?? "")))
@@ -361,7 +412,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
         menu.addItem(ActionItem("Sprawdź teraz", key: "r", enabled: loggedIn && !state.paused && !checking && state.config != nil) { [weak self] in
             Task { await self?.check() }
         })
-        menu.addItem(ActionItem(loggedIn ? "Odnów sesję (mObywatel)…" : "Zaloguj się (mObywatel)…") { [weak self] in self?.openLogin() })
+        menu.addItem(ActionItem((loggedIn ? "Odnów sesję" : "Zaloguj się") + (logsInAlone ? " (Profil Zaufany)…" : " (mObywatel)…")) { [weak self] in
+            self?.openLogin()
+        })
         menu.addItem(ActionItem("Otwórz rezerwację…", enabled: loggedIn) { [weak self] in Task { await self?.book(nil) } })
         menu.addItem(ActionItem(state.paused ? "Wznów" : "Wstrzymaj") { [weak self] in self?.togglePause() })
         menu.addItem(ActionItem("Ustawienia…", key: ",") { [weak self] in self?.openSettings() })

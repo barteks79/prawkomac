@@ -155,7 +155,7 @@ var __IKW_QR_HOST = 'login.mobywatel.gov.pl';
 function __ikw_findAndClick(targets) {
   if (__ikw_stopped()) return __ikw_diagnostics('', '', null, 'stopped');
   try {
-    if (String(location.hostname || '').toLowerCase() === __IKW_QR_HOST) {
+    if (String(location.hostname || '').toLowerCase() === __IKW_QR_HOST || __ikw_onTrustedProfile()) {
       try { sessionStorage.setItem(__IKW_STOP_KEY, '1'); } catch (e) {}
       return __ikw_diagnostics('', '', null, 'stopped');
     }
@@ -209,8 +209,53 @@ function __ikw_findAndClick(targets) {
   return __ikw_diagnostics('', '', null, 'not_found');
 }
 
+// Hasło i kod wolno wpisać tylko na stronie Profilu Zaufanego.
+function __ikw_onTrustedProfile() {
+  return location.protocol === 'https:' && /(^|\.)pz\.gov\.pl$/.test(location.hostname);
+}
+
+// Angular zauważa wartość dopiero po zdarzeniu `input`.
+function __ikw_type(input, value) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+  input.dispatchEvent(new Event('input', {bubbles:true}));
+}
+
+function __ikw_submit(input, selector) {
+  const root = input.form || input.closest('[role="dialog"]') || document;
+  const button = root.querySelector(selector);
+  if (button && !button.disabled) button.click();
+  else if (input.form) input.form.requestSubmit();
+  else return {submitted:false};
+  return {submitted:true};
+}
+
+const __ikw_login = () => document.querySelector('#username, input[formcontrolname="login"], input[name="login"]');
+const __ikw_password = () => document.querySelector('#password, input[formcontrolname="password"], input[name="password"]');
+const __ikw_sms = () => document.querySelector('input[data-testid="sms-code-input"], #smsInput');
+
 const steps = {
 login: __ikw_findAndClick,
+// Co widać na stronie Profilu Zaufanego. `error` znaczy, że strona odrzuciła to, co wpisano.
+trustedProfile: function() {
+  if (!__ikw_onTrustedProfile()) return {page:'other'};
+  const text = __ikw_text(document.body).toLowerCase();
+  if (text.includes('nie masz ważnego profilu zaufanego')) return {page:'noProfile'};
+  const error = /nieprawidł|błędn/.test(text);
+  if (__ikw_sms()) return {page:'sms', error:error};
+  if (__ikw_pageIsKnownError()) return {page:'expired'};
+  return {page: __ikw_login() && __ikw_password() ? 'form' : 'other', error:error};
+},
+credentials: function(login, password) {
+  if (!__ikw_onTrustedProfile() || !__ikw_login() || !__ikw_password()) return {submitted:false};
+  __ikw_type(__ikw_login(), login);
+  __ikw_type(__ikw_password(), password);
+  return __ikw_submit(__ikw_password(), 'button[data-testid="login-confirm-btn"], button[aria-label="Zaloguj się"]');
+},
+smsCode: function(code) {
+  if (!__ikw_onTrustedProfile() || !__ikw_sms()) return {submitted:false};
+  __ikw_type(__ikw_sms(), code);
+  return __ikw_submit(__ikw_sms(), 'button[data-testid="sms-code-submit-btn"], button[aria-label="Potwierdź"]');
+},
 contains: function(parts) {
   const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('pl-PL');
   const text = norm(document.body && (document.body.innerText || document.body.textContent));

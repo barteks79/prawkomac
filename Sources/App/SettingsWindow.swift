@@ -30,6 +30,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
     private let phoneLogin = checkbox("gdy trzeba się zalogować")
     private let topic = NSTextField()
     private let action = NSPopUpButton()
+    private let method = NSPopUpButton()
+    private let login = NSTextField()
+    private let password = NSSecureTextField()
     private let atLogin = checkbox("uruchamiaj przy starcie Maca")
     private let keepAwake = checkbox("nie usypiaj Maca podczas szukania (tylko na zasilaczu)")
 
@@ -94,6 +97,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
             add(title, tag, to: action)
         }
 
+        add("mObywatel: kod QR skanowany co godzinę", 0, to: method)
+        add("Profil Zaufany: automatycznie, z kodem SMS", 1, to: method)
+        method.selectItem(withTag: config.trustedProfile == true ? 1 : 0)
+        login.stringValue = Credentials.savedLogin ?? ""
+        login.placeholderString = "tylko dla Profilu Zaufanego"
+        password.placeholderString = login.stringValue.isEmpty ? "trafi do Pęku kluczy" : "zapisane; wpisz, aby zmienić"
+
         profile.stringValue = config.profileNumber
         profile.delegate = self
         category.selectItem(withTag: config.category)
@@ -148,6 +158,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
             [label(""), phoneLogin],
             [label("Temat ntfy:"), row(topic, copy)],
             [label("Po znalezieniu terminu:"), action],
+            [label("Logowanie:"), method],
+            [label("Nazwa użytkownika lub e-mail:"), login],
+            [label("Hasło:"), password],
             [label("Program:"), atLogin],
             [label(""), keepAwake],
             [label(""), save],
@@ -159,6 +172,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
         grid.translatesAutoresizingMaskIntoConstraints = false
         profile.widthAnchor.constraint(equalToConstant: 240).isActive = true
         topic.widthAnchor.constraint(equalToConstant: 230).isActive = true
+        login.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        password.widthAnchor.constraint(equalToConstant: 240).isActive = true
 
         let content = NSView()
         content.addSubview(grid)
@@ -195,9 +210,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
         new.changeExisting = chosen == 1
         new.autoSelect = chosen >= 3
         new.autoConfirm = chosen == 4
+        new.trustedProfile = method.selectedTag() == 1
 
         if let problem = new.problem() { return complain("Popraw ustawienia", problem) }
         if new.autoConfirm, !config.autoConfirm, !confirmsAutomaticBooking() { return }
+        if new.trustedProfile == true { guard saveCredentials() else { return } } else { Credentials.delete() }
         do {
             let service = SMAppService.mainApp
             if atLogin.isOn != (service.status == .enabled) { try atLogin.isOn ? service.register() : service.unregister() }
@@ -207,6 +224,33 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
         config = new
         onSave(new)
         window.close()
+        if new.trustedProfile == true, SMSInbox().lastID() == nil { askForMessages() }
+    }
+
+    /// Puste pole hasła zostawia zapisane, o ile login się nie zmienił.
+    private func saveCredentials() -> Bool {
+        let name = login.stringValue.trimmingCharacters(in: .whitespaces)
+        if password.stringValue.isEmpty, !name.isEmpty, name == Credentials.savedLogin { return true }
+        if name.isEmpty || password.stringValue.isEmpty {
+            complain("Popraw ustawienia", "Podaj login i hasło Profilu Zaufanego albo wybierz logowanie przez mObywatel.")
+            return false
+        }
+        let status = Credentials(login: name, password: password.stringValue).save()
+        if status == errSecSuccess { return true }
+        complain("Nie udało się zapisać hasła w Pęku kluczy", SecCopyErrorMessageString(status, nil) as String? ?? "Błąd \(status)")
+        return false
+    }
+
+    private func askForMessages() {
+        let alert = NSAlert()
+        alert.messageText = "Zezwól na odczyt kodów SMS"
+        alert.informativeText = "W otwartym oknie ustawień włącz „Szybkie Prawko macOS” (jeśli nie ma jej na liście, dodaj ją przyciskiem +), "
+            + "a potem uruchom aplikację ponownie. macOS nie pozwala udostępnić samych SMS-ów, więc to zgoda na odczyt wszystkich plików. "
+            + "Aplikacja czyta tylko Wiadomości i szuka w nich kodu Profilu Zaufanego."
+        alert.addButton(withTitle: "Otwórz ustawienia")
+        alert.addButton(withTitle: "Później")
+        if alert.runModal() == .alertFirstButtonReturn,
+           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") { NSWorkspace.shared.open(url) }
     }
 
     private func complain(_ title: String, _ text: String) {
