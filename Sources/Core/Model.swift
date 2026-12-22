@@ -81,7 +81,7 @@ public struct Config: Codable, Equatable, Sendable {
 
     /// Kto zna temat ntfy, ten czyta powiadomienia, więc musi być nie do zgadnięcia.
     public static func randomTopic() -> String {
-        "szybkie-prawko-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        "prawkomac-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
     }
 
     /// Opis pierwszego błędu w ustawieniach albo nil, gdy można zapisać.

@@ -9,11 +9,13 @@
 		<string>pl</string>
 	</array>
 	<key>CFBundleExecutable</key>
-	<string>SzybkiePrawko</string>
+	<string>PrawkoMac</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.szybkie-prawko-macos</string>
+	<string>local.prawkomac</string>
 	<key>CFBundleName</key>
-	<string>Szybkie Prawko macOS</string>
+	<string>PrawkoMac</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

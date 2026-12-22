@@ -23,7 +23,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     private static let minLoginInterval: TimeInterval = 15 * 60
     /// Token portalu wygasa 15 minut po ostatnim odnowieniu, a przerwa między wyszukiwaniami bywa dłuższa.
     private static let keepAliveInterval: TimeInterval = 10 * 60
-    private static let log = Logger(subsystem: "local.szybkie-prawko-macos", category: "monitor")
+    private static let log = Logger(subsystem: "local.prawkomac", category: "monitor")
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let centers: [Center]
@@ -80,7 +80,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.font = .menuFont(ofSize: 12)
+        menu.font = MenuCard.itemFont
         menu.delegate = self
         statusItem.menu = menu
         let center = UNUserNotificationCenter.current()
@@ -388,7 +388,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     private func refreshIcon() {
         let state = monitor.state
         let highlight = urgent && !state.paused && monitor.session.isLoggedIn
-        var image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Szybkie Prawko macOS: \(status)")
+        var image = NSImage(systemSymbolName: symbol, accessibilityDescription: "PrawkoMac: \(status)")
         if highlight {
             // `contentTintColor` pasek menu rysuje na czarno, dlatego kolor mają sam obraz i tekst.
             image = image?.withSymbolConfiguration(.init(paletteColors: [.systemRed]))
@@ -415,7 +415,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
             rows.append(("Sprawdzono", Day.clock(lastCheck)))
             if !state.paused, let nextCheck { rows.append(("Następne sprawdzenie", Day.clock(nextCheck))) }
         }
-        if let loggedInAt { rows.append(("Sesja", "do ok. \(Day.clock(loggedInAt.addingTimeInterval(3600)))")) }
+        if let loggedInAt { rows.append(("Sesja", "do \(Day.clock(loggedInAt.addingTimeInterval(3600)))")) }
         if let current = state.config?.currentSlotDate { rows.append(("Twój egzamin", Day.display(current))) }
         menu.addItem(card(MenuCard.status(state.paused ? "Wstrzymano" : checking ? "Sprawdzam…" : loggingIn ? "Loguję się Profilem Zaufanym…" : status,
                                           symbol: symbol, color: state.paused || !loggedIn ? .systemOrange : urgent ? .systemRed : .systemGreen, rows: rows)))
@@ -460,7 +460,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUs
     /// Osobne menu zamiast podmenu, bo miejsce na jego strzałkę poszerzałoby całe menu.
     private func showHistory() {
         let history = NSMenu()
-        history.font = .menuFont(ofSize: 12)
+        history.font = MenuCard.itemFont
         for sighting in monitor.state.history.reversed() {
             let line = "\(Day.display(Day.string(sighting.seen))) \(Day.clock(sighting.seen)): \(sighting.hit?.summary ?? "brak terminów")"
             history.addItem(withTitle: line, action: nil, keyEquivalent: "")

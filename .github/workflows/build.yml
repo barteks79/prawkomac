@@ -13,8 +13,8 @@ jobs:
       - run: swift test
       - run: bash build.sh --universal
       # Zwykłe pakowanie gubi prawo do uruchamiania, dlatego osobne archiwum.
-      - run: ditto -c -k --keepParent "build/Szybkie Prawko macOS.app" Szybkie-Prawko-macOS.zip
+      - run: ditto -c -k --keepParent "build/PrawkoMac.app" PrawkoMac.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Szybkie-Prawko-macOS
-          path: Szybkie-Prawko-macOS.zip
+          name: PrawkoMac
+          path: PrawkoMac.zip

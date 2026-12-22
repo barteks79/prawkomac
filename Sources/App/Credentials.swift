@@ -6,7 +6,7 @@ struct Credentials: Sendable {
     let login: String
     let password: String
 
-    private static let item: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "local.szybkie-prawko-macos.profil-zaufany"]
+    private static let item: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "local.prawkomac.profil-zaufany"]
 
     /// Sam login. W odróżnieniu od hasła macOS oddaje go bez pytania.
     static var savedLogin: String? { find([kSecReturnAttributes: true])?[kSecAttrAccount] as? String }

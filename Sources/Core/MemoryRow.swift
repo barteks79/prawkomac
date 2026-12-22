@@ -6,7 +6,7 @@ public struct MemoryRow: Equatable, Sendable {
     public let bytes: UInt64
 
     private static let kinds = [
-        (process: "SzybkiePrawko", name: "Szybkie Prawko", symbol: "car.fill"),
+        (process: "PrawkoMac", name: "PrawkoMac", symbol: "car.fill"),
         (process: "com.apple.WebKit.WebContent", name: "Strona portalu", symbol: "globe"),
         (process: "com.apple.WebKit.Networking", name: "Sieć", symbol: "network"),
         (process: "com.apple.WebKit.GPU", name: "Grafika", symbol: "display"),

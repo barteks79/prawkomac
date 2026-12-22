@@ -326,12 +326,12 @@ final class ParsingTests: XCTestCase {
     func testMemoryIsGroupedByPurposeAndSortedBySize() {
         // Nazwy procesów macOS ucina do 32 znaków.
         let rows = MemoryRow.grouped([
-            ("SzybkiePrawko", 30), ("com.apple.WebKit.WebContent.Enha", 40), ("com.apple.WebKit.WebContent", 16),
+            ("PrawkoMac", 30), ("com.apple.WebKit.WebContent.Enha", 40), ("com.apple.WebKit.WebContent", 16),
             ("com.apple.WebKit.GPU", 20), ("com.apple.WebKit.Networking", 25), ("SetStoreUpdateService", 2), ("com.apple.audio.SandboxHelper", 5),
         ])
-        XCTAssertEqual(rows.map(\.name), ["Strona portalu", "Szybkie Prawko", "Sieć", "Grafika", "Pozostałe"])
+        XCTAssertEqual(rows.map(\.name), ["Strona portalu", "PrawkoMac", "Sieć", "Grafika", "Pozostałe"])
         XCTAssertEqual(rows.map(\.bytes), [56, 30, 25, 20, 7])
-        XCTAssertEqual(MemoryRow.grouped([("SzybkiePrawko", 30)]).map(\.name), ["Szybkie Prawko"])
+        XCTAssertEqual(MemoryRow.grouped([("PrawkoMac", 30)]).map(\.name), ["PrawkoMac"])
     }
 
     func testBundledCentersAreUsable() throws {

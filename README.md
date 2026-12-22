@@ -1,12 +1,14 @@
-# Szybkie Prawko macOS
+# PrawkoMac: wcześniejszy termin egzaminu na prawo jazdy
 
-Aplikacja z paska menu, która pilnuje wcześniejszych terminów egzaminu na prawo jazdy w info-kierowca.pl.
+Darmowa aplikacja open source na Maca, która szuka wolnych terminów egzaminu na prawo jazdy w WORD-ach przez info-kierowca.pl.
 Gdy pojawi się termin przed Twoim obecnym egzaminem, powiadamia na Macu i telefonie i otwiera formularz
-nowej rezerwacji na właściwym dniu albo zmianę terminu istniejącej.
+nowej rezerwacji na właściwym dniu albo zmianę terminu istniejącej. Działa z paska menu, na teorię i praktykę.
+
+*Free, open-source macOS menu bar app that watches info-kierowca.pl for earlier Polish driving exam slots.*
 
 To napisana od nowa w Swifcie wersja projektu
 [info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-notifier) (MIT, Filip Nowakowicz).
-Nie jest to oficjalna aplikacja portalu.
+Nie jest to oficjalna aplikacja portalu ani firmy Apple. Mac i macOS to znaki towarowe Apple Inc.
 
 > **Stan:** na Macu działają kompilacja, logowanie przez mObywatel, automatyczne logowanie Profilem Zaufanym z kodem SMS
 > i wyszukiwanie terminów. Klikanie w formularzu nowej rezerwacji sprawdzono tylko na jego makiecie.
@@ -20,8 +22,8 @@ Potrzebny jest macOS 13 lub nowszy.
 ```bash
 xcode-select --install
 bash build.sh
-mv "build/Szybkie Prawko macOS.app" /Applications/
-open "/Applications/Szybkie Prawko macOS.app"
+mv "build/PrawkoMac.app" /Applications/
+open "/Applications/PrawkoMac.app"
 ```
 
 Pierwsze polecenie instaluje darmowe narzędzia Apple. Jeśli już je masz, wypisze błąd, który można zignorować.
@@ -37,7 +39,7 @@ zablokuje pierwsze uruchomienie. Odblokujesz ją w Ustawienia systemowe → Pryw
 2. W ustawieniach sprawdź numer PKK, wybierz ośrodki i podaj datę obecnego egzaminu.
    Jeśli nie masz jeszcze egzaminu, podaj datę, przed którą chcesz zdawać.
 3. Powiadomienia na telefon: zainstaluj aplikację [ntfy](https://ntfy.sh) i zasubskrybuj temat z ustawień.
-   Nie chcesz ich? Odznacz w ustawieniach oba pola „Powiadom telefon”, a do ntfy nic nie zostanie wysłane.
+   Nie chcesz ich? Wyłącz w ustawieniach „Ogólne” oba powiadomienia na telefon, a do ntfy nic nie zostanie wysłane.
 
 Dalej wszystko jest pod ikoną samochodu na pasku menu.
 
@@ -49,7 +51,7 @@ z aplikacji Wiadomości i wraca do szukania.
 1. Na iPhonie włącz Ustawienia → Aplikacje → Wiadomości → Przekazywanie SMS-ów i zaznacz tego Maca. Kody muszą przychodzić
    SMS-em, a nie jako powiadomienia w mObywatelu.
 2. W ustawieniach aplikacji wybierz logowanie „Profil Zaufany” i podaj login oraz hasło.
-3. W Ustawienia systemowe → Prywatność i ochrona → Pełny dostęp do dysku włącz „Szybkie Prawko macOS” i uruchom
+3. W Ustawienia systemowe → Prywatność i ochrona → Pełny dostęp do dysku włącz „PrawkoMac” i uruchom
    aplikację ponownie.
 
 Okno logowania pojawia się tylko wtedy, gdy automat sobie nie poradzi. Po odrzuceniu hasła lub kodu nie próbuje ponownie,
@@ -98,7 +100,7 @@ kodu QR na telefon oraz pracy na serwerze.
 Dziennik z ostatniej godziny:
 
 ```bash
-log show --last 1h --predicate 'subsystem == "local.szybkie-prawko-macos"'
+log show --last 1h --predicate 'subsystem == "local.prawkomac"'
 ```
 
 Jeśli portal zmieni wygląd i automat przestanie klikać, poprawki robi się w `Resources/page.js`.
@@ -107,4 +109,4 @@ Jeśli portal zmieni wygląd i automat przestanie klikać, poprawki robi się w 
 | --- | --- |
 | `Sources/Core` | wyszukiwanie, limity, daty, sesja, kody SMS (działa i testuje się też na Linuksie: `swift test`) |
 | `Sources/App` | pasek menu, okna, powiadomienia |
-| `Resources` | lista ośrodków i kroki wykonywane na stronie portalu |
+| `Resources` | lista ośrodków, kroki wykonywane na stronie portalu i ikona (rysuje ją `icon.swift`) |

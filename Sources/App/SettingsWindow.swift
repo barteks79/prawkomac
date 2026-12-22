@@ -3,38 +3,53 @@ import Core
 import ServiceManagement
 
 @MainActor
-final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
+final class SettingsWindow: NSObject, NSWindowDelegate {
     /// Kolejność odpowiada numerom kategorii w portalu, od 1.
     private static let categories = ["A", "A1", "A2", "AM", "B", "B1", "B+E", "C", "C1", "C+E", "C1+E", "D", "D1", "D+E", "D1+E", "T", "PT"]
 
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 700), styleMask: [.titled, .closable],
+    /// Zwykły margines okna w macOS. Wcięcia, odstępy i wysokość wierszy są jego częścią lub wielokrotnością.
+    private static let margin: CGFloat = 20
+    private static let width: CGFloat = 580
+
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 400), styleMask: [.titled, .closable],
                           backing: .buffered, defer: false)
+    private struct Tab {
+        let button: NSButton
+        let icon: NSImageView
+        let label: NSTextField
+        let box: NSBox
+        let page: NSView
+    }
+
     private var config: Config
-    private var profiles: [Profile] = []
     private let onSave: (Config) -> Void
     private let onClose: () -> Void
 
-    private let profile = NSComboBox()
+    private let profile = NSTextField()
     private let category = NSPopUpButton()
-    private let theory = checkbox("teoria")
-    private let practice = checkbox("praktyka")
+    private let theory = checkbox("Teoria")
+    private let practice = checkbox("Praktyka")
     private let mode = NSPopUpButton()
     private let words = (0..<Config.maxCenters).map { _ in NSPopUpButton() }
     private let current = datePicker()
-    private let limitStart = checkbox("nie wcześniej niż")
+    private let limitStart = toggle()
     private let start = datePicker()
     private let from = NSPopUpButton()
     private let to = NSPopUpButton()
     private let interval = NSPopUpButton()
-    private let phone = checkbox("o wolnym terminie i rezerwacji")
-    private let phoneLogin = checkbox("gdy trzeba się zalogować")
+    private let phone = toggle()
+    private let phoneLogin = toggle()
     private let topic = NSTextField()
     private let action = NSPopUpButton()
     private let method = NSPopUpButton()
     private let login = NSTextField()
     private let password = NSSecureTextField()
-    private let atLogin = checkbox("uruchamiaj przy starcie Maca")
-    private let keepAwake = checkbox("nie usypiaj Maca podczas szukania (tylko na zasilaczu)")
+    /// Wiersze ośrodków oraz loginu i hasła, widoczne tylko wtedy, gdy są potrzebne.
+    private var wordRows: [NSView] = []
+    private var credentialRows: [NSView] = []
+    private var tabs: [Tab] = []
+    private let atLogin = toggle()
+    private let keepAwake = toggle()
 
     init(config: Config, centers: [Center], onSave: @escaping (Config) -> Void, onClose: @escaping () -> Void) {
         self.config = config
@@ -43,7 +58,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
         super.init()
         fill(centers)
         layout()
-        window.title = "Ustawienia: Szybkie Prawko macOS"
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
@@ -54,23 +68,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Podpowiada numery PKK pobrane z portalu; wpisanego już numeru nie zmienia.
+    /// Wstawia numer PKK i kategorię pobrane z portalu; wpisanego już numeru nie zmienia.
     func suggest(_ found: [Profile]) {
-        profiles = found
-        profile.addItems(withObjectValues: found.map(\.number))
-        if profile.stringValue.isEmpty, let first = found.first {
-            profile.stringValue = first.number
-            select(category: first.category)
-        }
-    }
-
-    func comboBoxSelectionDidChange(_ notification: Notification) {
-        let index = profile.indexOfSelectedItem
-        if profiles.indices.contains(index) { select(category: profiles[index].category) }
-    }
-
-    private func select(category code: String) {
-        if let index = SettingsWindow.categories.firstIndex(of: code) { category.selectItem(withTag: index + 1) }
+        guard profile.stringValue.isEmpty, let first = found.first else { return }
+        profile.stringValue = first.number
+        if let index = SettingsWindow.categories.firstIndex(of: first.category) { category.selectItem(withTag: index + 1) }
     }
 
     func windowWillClose(_ notification: Notification) { Task { onClose() } }
@@ -79,8 +81,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
 
     private func fill(_ centers: [Center]) {
         for (index, code) in SettingsWindow.categories.enumerated() { add(code, index + 1, to: category) }
-        add("do 5 ośrodków naraz", 0, to: mode)
-        add("jeden ośrodek, dalsze terminy", 1, to: mode)
+        add("Do 5 ośrodków naraz", 0, to: mode)
+        add("Jeden ośrodek, dalsze terminy", 1, to: mode)
         for (index, popup) in words.enumerated() {
             add("—", 0, to: popup)
             for center in centers { add(center.name, center.id, to: popup) }
@@ -90,10 +92,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
             if hour < 24 { add("\(hour):00", hour, to: from) }
             if hour > 0 { add("\(hour):00", hour, to: to) }
         }
-        for minutes in Config.intervals { add("co \(minutes) min", minutes, to: interval) }
+        for minutes in Config.intervals { add("Co \(minutes) min", minutes, to: interval) }
 
-        for (tag, title) in ["tylko powiadom", "zmień istniejącą rezerwację: otwórz wolne terminy", "nowa rezerwacja: otwórz formularz na tym dniu",
-                             "nowa rezerwacja: zaznacz termin i dojdź do podsumowania", "nowa rezerwacja: utwórz bez pytania"].enumerated() {
+        for (tag, title) in ["Tylko powiadom", "Zmień istniejącą rezerwację: otwórz wolne terminy", "Nowa rezerwacja: otwórz formularz na tym dniu",
+                             "Nowa rezerwacja: zaznacz termin i dojdź do podsumowania", "Nowa rezerwacja: utwórz bez pytania"].enumerated() {
             add(title, tag, to: action)
         }
 
@@ -101,11 +103,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
         add("Profil Zaufany: automatycznie, z kodem SMS", 1, to: method)
         method.selectItem(withTag: config.trustedProfile == true ? 1 : 0)
         login.stringValue = Credentials.savedLogin ?? ""
-        login.placeholderString = "tylko dla Profilu Zaufanego"
+        login.placeholderString = "nazwa użytkownika lub e-mail"
         password.placeholderString = login.stringValue.isEmpty ? "trafi do Pęku kluczy" : "zapisane; wpisz, aby zmienić"
 
         profile.stringValue = config.profileNumber
-        profile.delegate = self
         category.selectItem(withTag: config.category)
         theory.isOn = config.examTypes.contains(.theory)
         practice.isOn = config.examTypes.contains(.practice)
@@ -128,63 +129,164 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
     }
 
     private func layout() {
-        func label(_ text: String) -> NSTextField { NSTextField(labelWithString: text) }
-        func row(_ views: NSView...) -> NSStackView {
-            let stack = NSStackView(views: views)
-            stack.spacing = 8
-            return stack
-        }
-        let copy = ActionButton("Kopiuj link") { [weak self] in
+        let copy = ActionButton("Kopiuj") { [weak self] in
             guard let self else { return }
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString("https://ntfy.sh/" + self.topic.stringValue, forType: .string)
+            // Sam temat: aplikacja ntfy dopisuje adres serwera za użytkownika.
+            NSPasteboard.general.setString(self.topic.stringValue, forType: .string)
+        }
+        for field in [profile, login, password] { field.widthAnchor.constraint(equalToConstant: 240).isActive = true }
+        // Inaczej temat zawija się na myślniku i widać tylko jego początek.
+        topic.cell?.isScrollable = true
+        // Mieści cały wylosowany temat.
+        topic.widthAnchor.constraint(equalToConstant: 380).isActive = true
+        wordRows = words.enumerated().map { row("Ośrodek \($0.offset + 1)", $0.element) }
+        credentialRows = [row("Login", login), row("Hasło", password)]
+
+        tabs = [
+            tab("Egzamin", symbol: "car", [
+                section("Twój egzamin", [
+                    row("Numer PKK", profile), row("Kategoria", category), row("Rodzaj egzaminu", theory, practice),
+                    row("Data obecnego egzaminu", current),
+                ]),
+                section("Ośrodki", [row("Szukaj", mode)] + wordRows),
+            ]),
+            tab("Szukanie", symbol: "magnifyingglass", [
+                section("Jakich terminów szukać", [
+                    row("Nie wcześniej niż", start, limitStart),
+                    row("Godzina rozpoczęcia", from, NSTextField(labelWithString: "do"), to),
+                    row("Sprawdzaj", interval),
+                ]),
+                section("Po znalezieniu terminu", [row("Działanie", action)]),
+            ]),
+            tab("Logowanie", symbol: "person.badge.key", [
+                section("Logowanie do portalu", [row("Sposób", method)] + credentialRows),
+            ]),
+            tab("Ogólne", symbol: "gearshape", [
+                section("Powiadomienia na telefon (ntfy)", [
+                    row("O wolnym terminie i rezerwacji", phone), row("Gdy trzeba się zalogować", phoneLogin), row("Temat", topic, copy),
+                ]),
+                section("Program", [
+                    row("Uruchamiaj przy starcie Maca", atLogin), row("Nie usypiaj Maca podczas szukania (tylko na zasilaczu)", keepAwake),
+                ]),
+            ]),
+        ]
+        for control in words + [mode, method, limitStart] as [NSControl] {
+            control.target = self
+            control.action = #selector(refresh)
         }
         let save = ActionButton("Zapisz") { [weak self] in self?.save() }
         save.keyEquivalent = "\r"
-
-        var rows: [[NSView]] = [
-            [label("Numer PKK:"), profile],
-            [label("Kategoria:"), category],
-            [label("Egzamin:"), row(theory, practice)],
-            [label("Data obecnego egzaminu:"), current],
-            [label("Szukaj:"), mode],
-        ]
-        rows += words.enumerated().map { [label($0.offset == 0 ? "Ośrodki:" : ""), $0.element] }
-        rows += [
-            [label("Termin:"), row(limitStart, start)],
-            [label("Godzina rozpoczęcia:"), row(from, label("do"), to)],
-            [label("Sprawdzaj:"), interval],
-            [label("Powiadom telefon (ntfy):"), phone],
-            [label(""), phoneLogin],
-            [label("Temat ntfy:"), row(topic, copy)],
-            [label("Po znalezieniu terminu:"), action],
-            [label("Logowanie:"), method],
-            [label("Nazwa użytkownika lub e-mail:"), login],
-            [label("Hasło:"), password],
-            [label("Program:"), atLogin],
-            [label(""), keepAwake],
-            [label(""), save],
-        ]
-        let grid = NSGridView(views: rows)
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowAlignment = .firstBaseline
-        grid.rowSpacing = 8
-        grid.translatesAutoresizingMaskIntoConstraints = false
-        profile.widthAnchor.constraint(equalToConstant: 240).isActive = true
-        topic.widthAnchor.constraint(equalToConstant: 230).isActive = true
-        login.widthAnchor.constraint(equalToConstant: 240).isActive = true
-        password.widthAnchor.constraint(equalToConstant: 240).isActive = true
-
+        let margin = SettingsWindow.margin
+        let bar = NSStackView(views: tabs.map(\.box))
+        bar.spacing = margin / 4
+        bar.setHuggingPriority(.required, for: .horizontal)
+        let pages = tabs.map(\.page)
+        let stack = NSStackView(views: [bar] + pages + [save])
+        stack.orientation = .vertical
+        stack.alignment = .trailing
+        stack.spacing = margin
+        for page in pages { page.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        bar.centerXAnchor.constraint(equalTo: stack.centerXAnchor).isActive = true
         let content = NSView()
-        content.addSubview(grid)
-        NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
-            grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -20),
-            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-        ])
+        content.widthAnchor.constraint(equalToConstant: SettingsWindow.width).isActive = true
+        MenuCard.pin(stack, in: content, sides: margin, top: margin / 2, bottom: margin)
         window.contentView = content
-        window.setContentSize(content.fittingSize)
+        window.title = "Ustawienia"
+        select(tabs[0].button)
+        refresh()
+    }
+
+    /// Pokazuje wybrane ośrodki i jedno puste miejsce na następny, a login i hasło tylko dla Profilu Zaufanego.
+    @objc private func refresh() {
+        let chosen = words.map { $0.selectedTag() > 0 }
+        let next = mode.selectedTag() == 0 || !chosen.contains(true) ? chosen.firstIndex(of: false) : nil
+        for (index, row) in wordRows.enumerated() { row.isHidden = !chosen[index] && index != next }
+        for row in credentialRows { row.isHidden = method.selectedTag() == 0 }
+        start.isEnabled = limitStart.isOn
+        fit()
+    }
+
+    @objc private func select(_ chosen: NSButton) {
+        for tab in tabs {
+            let selected = tab.button === chosen
+            tab.button.state = selected ? .on : .off
+            tab.icon.contentTintColor = selected ? .controlAccentColor : .secondaryLabelColor
+            tab.label.textColor = selected ? .controlAccentColor : .secondaryLabelColor
+            tab.box.fillColor = selected ? .quaternaryLabelColor : .clear
+            tab.page.isHidden = !selected
+        }
+        fit()
+    }
+
+    /// Wysokość okna zależy od karty i widocznych wierszy; górna krawędź zostaje na miejscu.
+    private func fit() {
+        guard let content = window.contentView else { return }
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: content.fittingSize))
+        frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
+        window.setFrame(frame, display: true, animate: window.isVisible)
+    }
+
+    private func tab(_ title: String, symbol: String, _ sections: [NSView]) -> Tab {
+        let margin = SettingsWindow.margin
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        icon.symbolConfiguration = .init(pointSize: 17, weight: .regular)
+        icon.heightAnchor.constraint(equalToConstant: margin).isActive = true
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        let face = NSStackView(views: [icon, label])
+        face.orientation = .vertical
+        face.spacing = margin / 5
+        let box = MenuCard.box(face, sides: margin / 2, vertical: margin / 4, radius: margin / 2)
+        box.widthAnchor.constraint(equalToConstant: 4 * margin).isActive = true
+        // NSButton sam nakłada ikonę na tekst, więc jest przezroczysty: daje tylko klikanie, klawiaturę i VoiceOver.
+        let button = NSButton(title: title, target: self, action: #selector(select))
+        button.setButtonType(.toggle)
+        button.isTransparent = true
+        MenuCard.pin(button, in: box, sides: 0, top: 0, bottom: 0)
+        let page = NSStackView(views: sections)
+        page.orientation = .vertical
+        page.spacing = margin
+        for section in sections { section.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true }
+        return Tab(button: button, icon: icon, label: label, box: box, page: page)
+    }
+
+    private func section(_ title: String, _ rows: [NSView]) -> NSView {
+        let margin = SettingsWindow.margin
+        // Kreska należy do wiersza pod nią, więc znika razem z nim. Pierwszy wiersz jest zawsze widoczny.
+        (rows[0] as? NSStackView)?.arrangedSubviews.first?.isHidden = true
+        let list = NSStackView(views: rows)
+        list.orientation = .vertical
+        list.spacing = 0
+        for row in rows { row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true }
+        let header = NSTextField(labelWithString: title)
+        header.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        header.textColor = .secondaryLabelColor
+        let box = MenuCard.box(list, sides: margin / 2, radius: margin / 2)
+        let stack = NSStackView(views: [header, box])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = margin / 4
+        box.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        return stack
+    }
+
+    private func row(_ title: String, _ controls: NSView...) -> NSView {
+        let label = NSTextField(labelWithString: title)
+        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        for control in controls where !(control is NSButton) { control.setAccessibilityLabel(title) }
+        let line = NSStackView(views: [label] + controls)
+        line.distribution = .fill
+        line.spacing = SettingsWindow.margin / 2
+        line.heightAnchor.constraint(equalToConstant: 2 * SettingsWindow.margin).isActive = true
+        let separator = NSBox()
+        separator.boxType = .separator
+        let row = NSStackView(views: [separator, line])
+        row.orientation = .vertical
+        row.spacing = 0
+        for view in [separator, line] { view.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true }
+        return row
     }
 
     // MARK: Zapis
@@ -244,7 +346,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSComboBoxDelegate {
     private func askForMessages() {
         let alert = NSAlert()
         alert.messageText = "Zezwól na odczyt kodów SMS"
-        alert.informativeText = "W otwartym oknie ustawień włącz „Szybkie Prawko macOS” (jeśli nie ma jej na liście, dodaj ją przyciskiem +), "
+        alert.informativeText = "W otwartym oknie ustawień włącz „PrawkoMac” (jeśli nie ma jej na liście, dodaj ją przyciskiem +), "
             + "a potem uruchom aplikację ponownie. macOS nie pozwala udostępnić samych SMS-ów, więc to zgoda na odczyt wszystkich plików. "
             + "Aplikacja czyta tylko Wiadomości i szuka w nich kodu Profilu Zaufanego."
         alert.addButton(withTitle: "Otwórz ustawienia")
@@ -277,6 +379,19 @@ private extension NSButton {
         get { state == .on }
         set { state = newValue ? .on : .off }
     }
+}
+
+private extension NSSwitch {
+    var isOn: Bool {
+        get { state == .on }
+        set { state = newValue ? .on : .off }
+    }
+}
+
+@MainActor private func toggle() -> NSSwitch {
+    let toggle = NSSwitch()
+    toggle.controlSize = .small
+    return toggle
 }
 
 @MainActor private func checkbox(_ title: String) -> NSButton { NSButton(checkboxWithTitle: title, target: nil, action: nil) }
