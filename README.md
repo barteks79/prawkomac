@@ -1,112 +1,204 @@
 # PrawkoMac: wcześniejszy termin egzaminu na prawo jazdy
 
-Darmowa aplikacja open source na Maca, która szuka wolnych terminów egzaminu na prawo jazdy w WORD-ach przez info-kierowca.pl.
-Gdy pojawi się termin przed Twoim obecnym egzaminem, powiadamia na Macu i telefonie i otwiera formularz
-nowej rezerwacji na właściwym dniu albo zmianę terminu istniejącej. Działa z paska menu, na teorię i praktykę.
+Darmowa aplikacja open source na Maca, która pilnuje za Ciebie wolnych terminów egzaminu na prawo jazdy
+w portalu info-kierowca.pl. Gdy w wybranym WORD-zie zwolni się termin wcześniejszy niż Twój, dostajesz powiadomienie
+na Macu i telefonie, a aplikacja otwiera rezerwację na właściwym dniu. Działa z paska menu, na teorię i praktykę.
 
 *Free, open-source macOS menu bar app that watches info-kierowca.pl for earlier Polish driving exam slots.*
 
-To napisana od nowa w Swifcie wersja projektu
-[info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-notifier) (MIT, Filip Nowakowicz).
-Nie jest to oficjalna aplikacja portalu ani firmy Apple. Mac i macOS to znaki towarowe Apple Inc.
+<img src="docs/menu.png" width="499" alt="Menu aplikacji: ostatnie i następne sprawdzenie, data egzaminu, najbliższe wolne terminy i zużycie pamięci">
 
-> **Stan:** na Macu działają kompilacja, logowanie przez mObywatel, automatyczne logowanie Profilem Zaufanym z kodem SMS
-> i wyszukiwanie terminów. Klikanie w formularzu nowej rezerwacji sprawdzono tylko na jego makiecie.
+- **Szuka sama** co 7, 10, 15 albo 30 minut, w jednym ośrodku lub w maksymalnie pięciu naraz.
+- **Jest lekka:** zajmuje 1,5 MB na dysku i około 60 MB pamięci, a między sprawdzeniami nie obciąża procesora.
+- **Niczego nie rezerwuje bez Twojej zgody**, chyba że sam włączysz tę opcję.
+
+## Czego potrzebujesz
+
+- Maca z systemem macOS 13 lub nowszym, z procesorem Apple lub Intel,
+- numeru PKK (Profil Kandydata na Kierowcę),
+- telefonu z aplikacją mObywatel do zalogowania się w portalu.
 
 ## Instalacja
 
-Potrzebny jest macOS 13 lub nowszy.
+### Sposób 1: gotowa aplikacja
 
-**Na Macu.** Skopiuj ten folder i w Terminalu, będąc w nim, wpisz:
+Potrzebne jest darmowe konto na GitHubie, bo bez zalogowania nie da się pobrać pliku.
 
-```bash
-xcode-select --install
-bash build.sh
-mv "build/PrawkoMac.app" /Applications/
-open "/Applications/PrawkoMac.app"
-```
+1. Na stronie projektu otwórz zakładkę **Actions** i kliknij najnowszy przebieg **build** z zielonym znaczkiem.
+2. Na dole strony, w sekcji **Artifacts**, pobierz **PrawkoMac** i rozpakuj. Jeśli w środku jest drugi plik ZIP, rozpakuj go też.
+3. Przeciągnij **PrawkoMac** do folderu **Aplikacje** i otwórz.
+4. macOS zablokuje pierwsze uruchomienie, bo aplikacja nie ma płatnego podpisu Apple. Zamknij komunikat, wejdź w
+   **Ustawienia systemowe → Prywatność i ochrona**, przewiń w dół i kliknij **Otwórz mimo to**.
 
-Pierwsze polecenie instaluje darmowe narzędzia Apple. Jeśli już je masz, wypisze błąd, który można zignorować.
-Pełny Xcode nie jest potrzebny.
+### Sposób 2: zbuduj samodzielnie
 
-**Bez Maca pod ręką.** Po umieszczeniu projektu w repozytorium na GitHubie akcja „build” zbuduje aplikację sama. Gotowy plik
-jest na stronie przebiegu, w sekcji Artifacts. Aplikacja nie ma płatnego podpisu Apple, więc po pobraniu macOS
-zablokuje pierwsze uruchomienie. Odblokujesz ją w Ustawienia systemowe → Prywatność i ochrona → Otwórz mimo to.
+Nie wymaga konta ani odblokowywania aplikacji.
+
+1. Na stronie projektu kliknij **Code → Download ZIP** i rozpakuj plik.
+2. Otwórz **Terminal** i zainstaluj darmowe narzędzia Apple (pełny Xcode nie jest potrzebny). Poczekaj, aż instalacja się skończy.
+   Jeśli już je masz, zobaczysz błąd, który można zignorować.
+
+   ```bash
+   xcode-select --install
+   ```
+
+3. Wpisz `cd` i spację, przeciągnij rozpakowany folder na okno Terminala i naciśnij Enter.
+4. Zbuduj aplikację, przenieś ją do Aplikacji i uruchom:
+
+   ```bash
+   bash build.sh
+   mv build/PrawkoMac.app /Applications/
+   open /Applications/PrawkoMac.app
+   ```
 
 ## Pierwsze uruchomienie
 
-1. W oknie z kodem QR zeskanuj go aplikacją mObywatel. Aplikacja sama przechodzi do tego ekranu.
-2. W ustawieniach sprawdź numer PKK, wybierz ośrodki i podaj datę obecnego egzaminu.
-   Jeśli nie masz jeszcze egzaminu, podaj datę, przed którą chcesz zdawać.
-3. Powiadomienia na telefon: zainstaluj aplikację [ntfy](https://ntfy.sh) i zasubskrybuj temat z ustawień.
-   Nie chcesz ich? Wyłącz w ustawieniach „Ogólne” oba powiadomienia na telefon, a do ntfy nic nie zostanie wysłane.
+1. **Zezwól na powiadomienia**, gdy macOS o nie zapyta.
+2. **Zaloguj się.** Aplikacja sama otworzy portal na ekranie z kodem QR. Zeskanuj go w mObywatelu. Kod jest ważny 5 minut.
+3. **Uzupełnij ustawienia**, które otworzą się po zalogowaniu, i kliknij **Zapisz**:
+   - **Numer PKK** i **Kategoria** – aplikacja podpowie je z portalu, sprawdź, czy się zgadzają.
+   - **Rodzaj egzaminu** – teoria, praktyka albo oba.
+   - **Data obecnego egzaminu** – aplikacja zaalarmuje tylko o terminach przed tym dniem. Nie masz jeszcze egzaminu?
+     Wpisz datę, przed którą chcesz zdawać.
+   - **Ośrodki** – do pięciu naraz albo jeden. Przy jednym portal pokazuje terminy dalej w przyszłość.
 
-Dalej wszystko jest pod ikoną samochodu na pasku menu.
+<img src="docs/ustawienia.png" width="580" alt="Okno ustawień, karta Egzamin: numer PKK, kategoria, rodzaj egzaminu, data obecnego egzaminu i ośrodki">
 
-## Automatyczne logowanie Profilem Zaufanym
+Gotowe. Aplikacja od razu sprawdza terminy, a potem robi to sama, dopóki jest uruchomiona i zalogowana.
 
-Zamiast skanować kod co godzinę, możesz pozwolić aplikacji logować się samej: wpisuje hasło, odczytuje kod
-z aplikacji Wiadomości i wraca do szukania.
+### Powiadomienia na telefon
 
-1. Na iPhonie włącz Ustawienia → Aplikacje → Wiadomości → Przekazywanie SMS-ów i zaznacz tego Maca. Kody muszą przychodzić
-   SMS-em, a nie jako powiadomienia w mObywatelu.
-2. W ustawieniach aplikacji wybierz logowanie „Profil Zaufany” i podaj login oraz hasło.
-3. W Ustawienia systemowe → Prywatność i ochrona → Pełny dostęp do dysku włącz „PrawkoMac” i uruchom
-   aplikację ponownie.
+1. Zainstaluj na telefonie darmową aplikację [ntfy](https://ntfy.sh).
+2. W PrawkoMac otwórz **Ustawienia → Ogólne** i przy polu **Temat** kliknij **Kopiuj**.
+3. W ntfy dodaj subskrypcję i wklej ten temat.
 
-Okno logowania pojawia się tylko wtedy, gdy automat sobie nie poradzi. Po odrzuceniu hasła lub kodu nie próbuje ponownie,
-żeby nie zablokować konta. Po innych błędach próbuje do 3 razy z rzędu, co 5 minut.
+Kto zna temat, może czytać Twoje powiadomienia, więc go nie udostępniaj. Jeśli nie chcesz powiadomień na telefon,
+wyłącz oba przełączniki w tej samej karcie. Wtedy do ntfy nic nie jest wysyłane.
 
-**Zanim włączysz.** Hasło i kody SMS są wtedy na jednym komputerze, więc kto przejmie odblokowanego Maca, może użyć
-Twojego Profilu Zaufanego, także do podpisywania pism. Pełny dostęp do dysku pozwala aplikacji czytać wszystkie Twoje pliki,
-bo macOS nie udostępnia samych SMS-ów. Po każdej nowej wersji aplikacji trzeba go włączyć od nowa (usuń stary wpis
-przyciskiem − i dodaj aplikację jeszcze raz), a macOS może też zapytać o zgodę na użycie hasła z Pęku kluczy.
+## Na co dzień
+
+Wszystko jest pod ikoną na pasku menu:
+
+| Ikona | Znaczenie |
+| --- | --- |
+| samochód | jesteś zalogowany, aplikacja szuka |
+| czerwony samochód z datą | jest wcześniejszy termin |
+| osoba z wykrzyknikiem | trzeba się zalogować |
+| pauza | szukanie wstrzymane |
+
+W menu widać do trzech najbliższych wolnych terminów. Gwiazdka ★ oznacza termin wcześniejszy niż Twój, a kliknięcie otwiera rezerwację.
+
+Co aplikacja robi po znalezieniu wcześniejszego terminu, wybierasz w **Ustawienia → Szukanie → Działanie**:
+
+| Działanie | Co się stanie |
+| --- | --- |
+| Tylko powiadom | dostaniesz samo powiadomienie |
+| Zmień istniejącą rezerwację | otworzy się lista wolnych terminów dla Twojej rezerwacji; nowy wybierasz i potwierdzasz sam |
+| Nowa rezerwacja: otwórz formularz (domyślnie) | formularz otworzy się na właściwym dniu, resztę robisz sam |
+| Nowa rezerwacja: dojdź do podsumowania | termin będzie zaznaczony, zostanie Ci zatwierdzenie |
+| Nowa rezerwacja: utwórz bez pytania | powstanie **prawdziwa rezerwacja, którą trzeba szybko opłacić** |
+
+Nowa rezerwacja nie odwołuje poprzedniego egzaminu. Po zmianie terminu wpisz w ustawieniach nową datę egzaminu.
+
+W tej samej karcie ustawisz najwcześniejszą datę, godziny egzaminu i częstotliwość sprawdzania.
+
+## Logowanie bez skanowania kodu
+
+Portal kończy sesję mniej więcej po godzinie. Z mObywatelem trzeba wtedy zeskanować kod ponownie: aplikacja otworzy okno
+logowania i wyśle powiadomienie, a do zalogowania niczego nie sprawdza. Jeśli masz Profil Zaufany i iPhone'a,
+aplikacja może logować się sama, odczytując kod SMS z Wiadomości na Macu.
+
+1. Na iPhonie wejdź w **Ustawienia → Aplikacje → Wiadomości → Przekazywanie SMS-ów** i zaznacz swojego Maca.
+   Kody Profilu Zaufanego muszą przychodzić SMS-em, a nie jako powiadomienia w mObywatelu.
+2. W PrawkoMac otwórz **Ustawienia → Logowanie**, wybierz **Profil Zaufany**, wpisz login i hasło i kliknij **Zapisz**.
+3. W **Ustawienia systemowe → Prywatność i ochrona → Pełny dostęp do dysku** włącz **PrawkoMac**
+   (jeśli nie ma go na liście, dodaj przyciskiem +), a potem uruchom aplikację ponownie.
+
+Po odrzuceniu hasła lub kodu aplikacja nie próbuje ponownie, żeby nie zablokować konta. Po innych błędach próbuje do 3 razy
+z rzędu, co 5 minut, a potem pokazuje okno logowania.
+
+> **Zanim to włączysz.** Hasło i kody SMS są wtedy na jednym komputerze, więc kto przejmie odblokowanego Maca, może użyć
+> Twojego Profilu Zaufanego, także do podpisywania pism. macOS nie pozwala udostępnić samych SMS-ów, dlatego potrzebna jest
+> zgoda na odczyt wszystkich plików. Aplikacja czyta tylko Wiadomości i szuka w nich kodu Profilu Zaufanego.
+
+## Niskie zużycie
+
+PrawkoMac może działać cały dzień w tle. Pomiar na Macu z M2 Pro i macOS 27:
+
+| | |
+| --- | --- |
+| Procesor między sprawdzeniami | 0% |
+| Pamięć aplikacji | około 60 MB |
+| Pamięć razem z procesami pomocniczymi macOS | około 80 MB |
+| Miejsce na dysku | 1,5 MB |
+
+- **Między sprawdzeniami czeka jeden zegar.** System może go przesunąć o 30 sekund, żeby nie budzić procesora osobno.
+- **Sprawdzenie to dwa krótkie zapytania**, bez otwierania strony portalu. W przerwach dłuższych niż 10 minut dochodzi jedno, które podtrzymuje sesję.
+- **Przeglądarka działa tylko w oknie logowania lub rezerwacji** i wtedy pamięci potrzeba więcej. Okno logowania mObywatelem zamyka się samo po 6 minutach.
+- **Bieżące zużycie pamięci widać na dole menu.** Mierzone jest tylko wtedy, gdy menu jest otwarte.
+
+Jeszcze oszczędniej będzie, gdy w **Ustawienia → Szukanie** wybierzesz rzadsze sprawdzanie.
 
 ## Co warto wiedzieć
 
-- **Logowanie mniej więcej co godzinę.** Po tym czasie portal kończy sesję, a mObywatel wymaga zeskanowania kodu.
-  Aplikacja pokaże wtedy okno logowania i wyśle powiadomienie. Do zalogowania niczego nie sprawdza.
-  Z Profilem Zaufanym zaloguje się sama.
-- **Uśpiony Mac nie sprawdza terminów.** Sprawdzi zaraz po wybudzeniu. W ustawieniach możesz zabronić usypiania podczas
-  szukania. Działa to tylko na zasilaczu i przy otwartej klapie; ekran może zgasnąć. Gdy sesja wygaśnie, Mac znów
-  może zasnąć.
-- **Limit portalu to około 10 wyszukiwań na godzinę.** Aplikacja sama go pilnuje, dlatego najkrótszy odstęp to 7 minut,
-  a jedno wyszukiwanie zostaje na otwarcie formularza. „Sprawdź teraz” i każdy zapis ustawień też zużywają limit.
-- **Zmiana istniejącej rezerwacji.** Po wybraniu tej opcji w ustawieniach aplikacja znajduje Twoją rezerwację
-  po dacie obecnego egzaminu, klika „Zmień termin” i „Zmień termin rezerwacji” i zatrzymuje się na liście wolnych terminów.
-  Nowy termin wybierasz i potwierdzasz sam; szukany jest w tytule okna. Potem wpisz nową datę egzaminu w ustawieniach.
-- **Rezerwowanie bez pytania jest domyślnie wyłączone.** Po włączeniu tworzy prawdziwą rezerwację, którą trzeba szybko
-  opłacić. Poprzedni egzamin nie jest odwoływany.
-- **Prywatność.** Sesja jest tylko w pamięci i znika po zamknięciu aplikacji. Ustawienia, w tym numer PKK, są zapisane
-  na Macu. Hasło Profilu Zaufanego leży tylko w Pęku kluczy i znika z niego, gdy wrócisz do mObywatela. Kodów SMS
-  aplikacja nie zapisuje. Do ntfy.sh trafia treść powiadomień (ośrodek, data, godzina), bez numeru PKK. Kto zna temat ntfy, może je
-  czytać, więc go nie udostępniaj.
+- **Uśpiony Mac nie sprawdza terminów.** Zrobi to zaraz po wybudzeniu. W **Ustawienia → Ogólne** możesz zabronić usypiania
+  podczas szukania. Działa to tylko na zasilaczu i przy otwartej klapie, a ekran może zgasnąć.
+- **Aplikacja może startować razem z Makiem.** Włączysz to w tej samej karcie. Po starcie trzeba się zalogować, chyba że używasz Profilu Zaufanego.
+- **Portal pozwala na około 10 wyszukiwań na godzinę.** Aplikacja sama pilnuje limitu i zostawia jedno wyszukiwanie na otwarcie
+  formularza. „Sprawdź teraz” i każdy zapis ustawień też go zużywają.
+- **Portal pokazuje terminy dopiero od pojutrza**, więc data obecnego egzaminu musi być późniejsza.
+- **To nieoficjalny program.** Nie jest związany z portalem, WORD-ami ani firmą Apple i korzystasz z niego na własną odpowiedzialność.
 
-## Zużycie baterii
+## Prywatność
 
-Między sprawdzeniami działa jeden zegar, a system może go przesunąć o 30 sekund, żeby połączyć go z innymi zadaniami.
-Sprawdzenie to dwa krótkie zapytania. W przerwach dłuższych niż 10 minut dochodzi jedno, które podtrzymuje sesję.
-Przeglądarka (systemowy WebKit) istnieje tylko w otwartym oknie logowania lub rezerwacji. Okno logowania zamyka się
-samo po 6 minutach. Menu powstaje dopiero po kliknięciu, a zużycie pamięci na jego dole jest mierzone tylko wtedy,
-gdy menu jest otwarte.
-
-## Czego tu nie ma
-
-W porównaniu z oryginałem brakuje: odczytu kodów SMS z telefonu z Androidem, Telegrama, Pushovera, panelu w przeglądarce, wysyłania
-kodu QR na telefon oraz pracy na serwerze.
+- Aplikacja łączy się tylko z portalem i stronami logowania, a przy włączonych powiadomieniach na telefon także z ntfy.sh.
+- Do ntfy.sh trafia treść powiadomień (ośrodek, data, godzina), bez numeru PKK.
+- Ustawienia, w tym numer PKK, są zapisane tylko na Twoim Macu. Sesja portalu jest w pamięci i znika po zamknięciu aplikacji.
+- Hasło Profilu Zaufanego leży wyłącznie w Pęku kluczy i znika z niego, gdy wrócisz do logowania mObywatelem.
+  Kodów SMS aplikacja nie zapisuje.
 
 ## Gdy coś nie działa
 
-Dziennik z ostatniej godziny:
+| Problem | Rozwiązanie |
+| --- | --- |
+| Nie widać ikony na pasku menu | Może być schowana pod wcięciem ekranu. Otwórz aplikację jeszcze raz, a pokaże ustawienia. |
+| Okno z kodem QR się zamknęło | Kliknij ikonę i wybierz „Zaloguj się (mObywatel)…”. |
+| „Limit portalu, przerwa do…” | Poczekaj. Aplikacja sama wznowi szukanie o podanej godzinie. |
+| „Nie ma dostępu do hasła Profilu Zaufanego” | Wpisz hasło ponownie w Ustawienia → Logowanie. |
+| „Aplikacja nie ma dostępu do SMS-ów” | Włącz pełny dostęp do dysku i uruchom aplikację ponownie. Po aktualizacji usuń stary wpis przyciskiem − i dodaj aplikację od nowa. |
+| Brak powiadomień na telefonie | Sprawdź, czy temat w ntfy jest taki sam jak w ustawieniach i czy przełączniki są włączone. |
+
+Dziennik z ostatniej godziny, przydatny przy zgłaszaniu błędu:
 
 ```bash
-log show --last 1h --predicate 'subsystem == "local.prawkomac"'
+/usr/bin/log show --last 1h --predicate 'subsystem == "local.prawkomac"'
 ```
 
-Jeśli portal zmieni wygląd i automat przestanie klikać, poprawki robi się w `Resources/page.js`.
+**Aktualizacja.** Zakończ aplikację, przenieś starą do Kosza i zainstaluj nową tak samo jak za pierwszym razem. Ustawienia zostaną.
+Jeśli logujesz się Profilem Zaufanym, włącz ponownie pełny dostęp do dysku i pozwól na użycie hasła z Pęku kluczy, gdy macOS o to zapyta.
+
+**Odinstalowanie.** Jeśli używasz Profilu Zaufanego, najpierw przełącz logowanie na mObywatel i zapisz, żeby usunąć hasło z Pęku kluczy.
+Potem zakończ aplikację i przenieś ją do Kosza.
+
+## Dla programistów
+
+Aplikacja jest napisana w Swifcie, bez zewnętrznych bibliotek. Testy, inaczej niż budowanie, wymagają na Macu pełnego Xcode:
+
+```bash
+DEVELOPER_DIR=/Applications/Xcode.app swift test
+```
 
 | Miejsce | Zawartość |
 | --- | --- |
-| `Sources/Core` | wyszukiwanie, limity, daty, sesja, kody SMS (działa i testuje się też na Linuksie: `swift test`) |
+| `Sources/Core` | wyszukiwanie, limity, daty, sesja, kody SMS (działa i testuje się też na Linuksie) |
 | `Sources/App` | pasek menu, okna, powiadomienia |
-| `Resources` | lista ośrodków, kroki wykonywane na stronie portalu i ikona (rysuje ją `icon.swift`) |
+| `Resources` | lista ośrodków, ikona (rysuje ją `icon.swift`) i `page.js`, czyli kroki wykonywane na stronie portalu |
+
+Jeśli portal zmieni wygląd i automat przestanie klikać, poprawki robi się w `Resources/page.js`.
+
+## Licencja i autorzy
+
+Kod jest dostępny na [licencji MIT](LICENSE). Mac i macOS to znaki towarowe Apple Inc.
+
+PrawkoMac to napisana od nowa w Swifcie wersja projektu
+[info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-notifier), którego autorem jest Filip Nowakowicz.
