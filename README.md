@@ -6,6 +6,11 @@ na Macu i telefonie, a aplikacja otwiera rezerwację na właściwym dniu. Dział
 
 *Free, open-source macOS menu bar app that watches info-kierowca.pl for earlier Polish driving exam slots.*
 
+**Podoba Ci się PrawkoMac albo udało Ci się dzięki niemu złapać wcześniejszy termin?** Możesz postawić mi kawę.
+Aplikacja jest darmowa, a wsparcie całkowicie dobrowolne.
+
+<a href="https://www.buymeacoffee.com/barteks79" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" width="217" height="60"></a>
+
 <img src="docs/menu.png" width="499" alt="Menu aplikacji: ostatnie i następne sprawdzenie, data egzaminu, najbliższe wolne terminy i zużycie pamięci">
 
 - **Szuka sama** co 7, 10, 15 albo 30 minut, w jednym ośrodku lub w maksymalnie pięciu naraz.
