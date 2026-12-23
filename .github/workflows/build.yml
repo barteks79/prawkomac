@@ -7,7 +7,8 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    # Na zwykłe macos-15 brakuje maszyn: https://github.com/actions/runner-images/issues/15291
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - run: swift test
