@@ -55,6 +55,9 @@ final class LoginWindow: WebWindow {
         var clicking = true
         await open(Portal.login)
         while !isClosed {
+            // Po starcie Maca sieci jeszcze nie ma, a WebKit po nieudanym wczytaniu sam nie próbuje ponownie i okno zostaje puste.
+            let failed = web.url == nil && !web.isLoading
+            if failed { await open(Portal.login) }
             for cookie in await newCookies() { login[cookie.name] = cookie }
             // Sesję podmieniamy dopiero w komplecie: połówka nowej zepsułaby starą, która może jeszcze działać.
             if !isClosed, Portal.sessionCookies.isSubset(of: login.keys) {
@@ -78,7 +81,7 @@ final class LoginWindow: WebWindow {
                 fail(timeout)
                 deadline = Date().addingTimeInterval(LoginWindow.lifetime)
             }
-            try? await Task.sleep(nanoseconds: clicking ? 500_000_000 : 1_000_000_000)
+            try? await Task.sleep(nanoseconds: clicking && !failed ? 500_000_000 : 1_000_000_000)
         }
         if !isClosed { window.close() }
     }
