@@ -27,17 +27,16 @@ Aplikacja jest darmowa, a wsparcie całkowicie dobrowolne.
 
 ### Sposób 1: gotowa aplikacja
 
-Potrzebne jest darmowe konto na GitHubie, bo bez zalogowania nie da się pobrać pliku.
-
-1. Na stronie projektu otwórz zakładkę **Actions** i kliknij najnowszy przebieg **build** z zielonym znaczkiem.
-2. Na dole strony, w sekcji **Artifacts**, pobierz **PrawkoMac** i rozpakuj. Jeśli w środku jest drugi plik ZIP, rozpakuj go też.
+1. Otwórz [najnowsze wydanie](https://github.com/barteks79/prawkomac/releases/latest) i w sekcji **Assets** kliknij **PrawkoMac.zip**.
+   Konto na GitHubie nie jest potrzebne.
+2. Rozpakuj plik, jeśli przeglądarka nie zrobiła tego sama.
 3. Przeciągnij **PrawkoMac** do folderu **Aplikacje** i otwórz.
 4. macOS zablokuje pierwsze uruchomienie, bo aplikacja nie ma płatnego podpisu Apple. Zamknij komunikat, wejdź w
-   **Ustawienia systemowe → Prywatność i ochrona**, przewiń w dół i kliknij **Otwórz mimo to**.
+   **Ustawienia systemowe → Prywatność i ochrona**, przewiń w dół, kliknij **Otwórz mimo to** i potwierdź.
 
 ### Sposób 2: zbuduj samodzielnie
 
-Nie wymaga konta ani odblokowywania aplikacji.
+Nie wymaga odblokowywania aplikacji.
 
 1. Na stronie projektu kliknij **Code → Download ZIP** i rozpakuj plik.
 2. Otwórz **Terminal** i zainstaluj darmowe narzędzia Apple (pełny Xcode nie jest potrzebny). Poczekaj, aż instalacja się skończy.
