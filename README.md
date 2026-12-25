@@ -205,5 +205,5 @@ Jeśli portal zmieni wygląd i automat przestanie klikać, poprawki robi się w 
 
 Kod jest dostępny na [licencji MIT](LICENSE). Mac i macOS to znaki towarowe Apple Inc.
 
-PrawkoMac to napisana od nowa w Swifcie wersja projektu
+Autorem PrawkoMac jest Bartosz Sarnowski. To napisana od nowa w Swifcie wersja projektu
 [info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-notifier), którego autorem jest Filip Nowakowicz.
